@@ -1,72 +1,66 @@
-# visuald v0.1.0 technical specification
+# visuald 0.1.0 specification
 
-visuald is a portable C11 library for reading visual novel resources and scenarios from caller-provided memory. The initial format support targets classic RealLive. The separate `rltool` program handles file I/O.
-See [validation](docs/validation.md) for tested configurations and limits.
+The [public header](include/visuald.h) declares 24 functions with C linkage.
+Static and shared builds expose the same API. ABI version 1 predates
+`rl_seen_extract_with_mask`. Applications that need it must check for the
+symbol at link time.
 
-## Interface and ownership
+## Calls and lifetimes
 
-- Provide static and shared builds, the installed CMake target
-  `visuald::visuald` and one [public header](include/visuald.h) with C linkage
-  for C++17. The header declares 24 public functions under ABI version 1.
-  Check for `rl_seen_extract_with_mask` at link time. The ABI version alone
-  does not guarantee that the symbol is available.
-- Accept immutable byte slices with explicit lengths. Keep parsing synchronous
-  and independent objects usable concurrently without mutable global state.
-- Return `RL_OK` or an appropriate `RL_ERR_*` code for parsing and decoding.
-  Never terminate the host process on input errors.
-- Zero-initialize outputs. Release owned objects with their matching cleanup
-  functions before reuse. Retain allocator callbacks and context for the
-  lifetime of each allocation. See [API contracts](docs/api.md).
+Calls are synchronous. Independent objects can be used concurrently.
+Callers synchronize access to shared allocator state. The library performs
+no file I/O and reports input errors through `rl_result_t`.
 
-## Format requirements
+An `rl_slice_t` borrows `size` readable bytes. A null pointer requires a
+zero length. No terminator is required. Keep input immutable until the
+call returns, or until the last use of any view into that input.
 
-| Input | Required behavior |
+Initialize output objects to zero. A failed parse or decode leaves the
+output unchanged. An owning result has one owner. Release it before reuse
+with the [matching function](docs/api.md). Cleanup accepts `NULL` and
+zeroed objects and clears the object after release.
+
+## Limits
+
+Passing `NULL` for limits selects the defaults. An explicit `rl_limits_t`
+requires `struct_size >= sizeof(rl_limits_t)`. Zero limits are literal.
+The default G00 width and height limit is 16,384 pixels each.
+The default allocation budget is 256 MiB per call, excluding caller input.
+Arithmetic overflow or a request above the budget returns `RL_ERR_OVERFLOW`.
+
+| Operation | Bytes charged |
 | --- | --- |
-| Gameexe.ini | Copy directives, preserve raw values and return the first exact key match. Skip a leading UTF-8 BOM. |
-| G00 | Decode types 0, 1 and 2 to straight RGBA8. Preserve Type 2 placement and origins. Use byte offsets and four bytes per region pixel. |
-| NWA | Decode mono or stereo raw PCM (level -1) and compressed levels 0 through 5 to interleaved signed 16-bit PCM. |
-| Seen.txt | Read 10,000 slots without a mask. Require a caller-supplied 256-byte mask to decode an archive entry or standalone scenario. |
-| OVK | Validate the directory and OggS markers. Return borrowed Ogg slices by index or first matching ID. |
+| Gameexe parse | Fixed default budget. The input must fit before BOM removal. The remaining text and pair array must fit together. |
+| G00 decode | RGBA data, unpacked stream, region descriptors and block index. Type 2 RGBA data also has a `UINT32_MAX` byte ceiling. |
+| NWA decode | Two bytes per sample across all channels. |
+| SEEN decode | Expanded code plus packed length minus eight bytes. |
+| SEEN and OVK open | No allocation. Both validate the entire directory. |
 
-[Format details](docs/formats.md) define supported layouts and exceptions.
-The CLI must support inspection, configuration lookup, PPM/PAM image export,
-WAV export, scenario listing and extraction, and OVK listing and extraction.
-Require `--mask FILE256` for `seen-dump`. Keep the original mask, keys and
-game assets out of source and binary distributions. Use synthetic fixtures
-in public tests. See the [README](README.md) for commands.
+The [format notes](docs/formats.md) define accepted layouts. A successful
+probe establishes metadata only. It does not imply that decoding will fit
+the budget or that the payload is valid.
 
-Scenario execution, graphics and audio playback, Vorbis decoding, text
-transcoding, asset encoding, additional encryption layers, embedded JPEG,
-GAN, ANM, PDT, OMV, AVG32 and SiglusEngine are outside v0.1. KOE and NWK
-are also outside scope.
+## rltool
 
-## Implementation constraints
+Each input must fit in memory and be smaller than 1 GiB (1,073,741,824
+bytes). `info` uses heuristics. `verify` takes `g00`, `nwa` or `ovk` and one
+or more files. It decodes images or audio, or validates the OVK directory
+and signatures. Each line ends with the zero-based file index. Processing
+continues after errors and any failure gives a nonzero exit status.
 
-- Use standard C11 without compiler extensions or external runtime libraries.
-  Keep filesystem access and console output outside the library.
-- Read little-endian fields explicitly with fixed-width types. Check remaining
-  bytes, offsets and size arithmetic before access or allocation. Avoid
-  unaligned typed loads, variable-length arrays and CPU-specific release flags.
-- Initialize limits with `rl_default_limits()`. Defaults allow 16,384 pixels
-  per dimension and 256 MiB per decode including scratch space.
-- Use CMake 3.20 or later and CTest. Require clean builds with GCC and Clang
-  (`-std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror`)
-  and MSVC (`/std:c11 /W4 /WX`).
+| Command | Output |
+| --- | --- |
+| `g00` | `prefix.ppm` for type 0, `prefix.pam` for type 1, `prefix_0.pam` and subsequent regions for type 2 |
+| `nwa` | Interleaved 16-bit PCM in a WAV file |
+| `ovk-extract` | One `ID.ogg` per entry in an existing directory |
+| `seen-dump` | Expanded code for an archive ID (0–9999) or a standalone entry (`-`) |
 
-## Platform targets and verification
+Omitting `--mask FILE` from `seen-dump` returns 2. With otherwise valid
+arguments, an unreadable mask or a size other than 256 bytes returns 1.
 
-Target Linux x86-64 and AArch64 with GCC and Clang, and Windows x86-64
-with MSVC and MinGW-w64 UCRT GCC or Clang. See the [CI workflow](.github/workflows/ci.yml)
-for automated checks and [validation](docs/validation.md) for measured results.
+Archive IDs take one to four decimal digits. Generated G00 and OVK paths
+are limited to 4,095 bytes excluding the terminator.
 
-Test static and shared builds, the C++17 header, installed CMake consumers
-and the CLI. Cover empty, truncated and malformed inputs, invalid offsets,
-oversized dimensions and counts, and allocation failures. Run CTest with
-Clang ASan and UBSan on Linux and exercise the decoder fuzz target for at
-least ten minutes.
-
-Use synthetic scenarios in public tests. For authorized reference files,
-check configuration lookup and Ogg playback, compare G00 pixels, transparency
-and region placement, and verify NWA samples and WAV playback. Report
-structural checks separately from pixel, sample and playback comparisons.
-See [format references and notices](CREDITS.md).
+Output files are created exclusively. On a write or close error, the tool
+tries to remove the incomplete file and reports cleanup failures. Earlier
+files remain in place. Duplicate OVK IDs therefore cause a filename collision.

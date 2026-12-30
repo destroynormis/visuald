@@ -1,10 +1,7 @@
 # Format references
 
-These references describe file structure and decoding conventions. No game
-content is required for the test fixtures.
-
 - [Gameexe configuration overview](https://deepwiki.com/eglaysher/rldev/4.3-gameexe-configuration)
-- G00 format and region layout: `image.rs` in the [reallive 0.1.0 crate archive](https://static.crates.io/crates/reallive/reallive-0.1.0.crate).
+- G00 region layout in `image.rs` from the [reallive 0.1.0 crate archive](https://static.crates.io/crates/reallive/reallive-0.1.0.crate).
 - [K. Ueno, NWA file format](https://github.com/hasenbanck/nwa/blob/master/doc/fileformat.txt), hosted in the hasenbanck/nwa repository.
 - [NWA field conventions](https://github.com/hasenbanck/nwa/blob/master/nwafile.go)
 - [OVK directory layout](https://github.com/hasenbanck/nwatowav/blob/master/nwatowav.go)
@@ -12,8 +9,7 @@ content is required for the test fixtures.
 
 ## SEEN references and attribution
 
-The SEEN decoder requires an authorized 256-byte mask from the caller.
-No original mask is distributed. The reference implementations include
+SEEN references include
 the [reallive 0.1.0 crate](https://static.crates.io/crates/reallive/reallive-0.1.0.crate)
 under [MPL-2.0](https://www.mozilla.org/en-US/MPL/2.0/) and
 [RLVM 0.14](https://github.com/eglaysher/rlvm/blob/release-0.14/COPYING.TXT).

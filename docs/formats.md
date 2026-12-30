@@ -1,66 +1,94 @@
-# RealLive layouts
+# RealLive file formats
 
-All offsets are bytes, integers little-endian. See [references](../CREDITS.md).
-See [validation coverage](validation.md) for tested variants.
+Offsets and lengths are in bytes unless specified. Integers are little-endian.
+These notes describe the layouts accepted by visuald. See the
+[format references](../CREDITS.md) and [coverage limits](validation.md).
 
 ## Gameexe.ini
 
-Skip a leading UTF-8 BOM (`EF BB BF`) without transcoding. Accept CR, LF, CRLF. Ignore non-directive lines. Split a directive at the first
-equals sign. Keep # and quotes, trim external spaces and tabs. Lookup is exact
-and returns the first match. Content is bytes, typically Shift-JIS for Japanese
-releases. Encoding cannot be inferred reliably. Embedded NUL is rejected.
+The parser skips a leading UTF-8 BOM (`EF BB BF`) and splits lines at CR,
+LF or CRLF. It ignores lines whose first nonblank byte is not `#`.
+A directive needs an `=` and at least one key byte after `#`.
+
+The first `=` separates key and value. Spaces and tabs are trimmed at both
+ends. Quotes, further equals signs and the leading `#` survive. Values may
+be empty. No transcoding or numeric conversion takes place.
+
+Empty input returns `RL_ERR_TRUNCATED`. Embedded NUL, malformed directives
+or a nonempty file without directives return `RL_ERR_BAD_FORMAT`.
 
 ## G00
 
-At 0 is the type byte, at 1 and 3 are u16 width and height. Type 2 adds a u32
-region count at 5, then 24 bytes per region (inclusive x1 y1 x2 y2 and signed
-origin x y, each 32 bits). Two u32 fields follow: packed size including those
-eight bytes, unpacked byte count. LZ flags are read low bit first. Set means
-literal. Otherwise u16 >> 4 gives distance and low nibble plus minimum gives
-length in units. Type 0 uses three-byte BGR units and minimum 1. Others use
-bytes and minimum 2.
+The first five bytes hold the type (u8), width and height (u16 each).
+Both dimensions must be positive. Type 2 adds a nonzero u32 region count
+and a 24-byte record per region. Each record contains inclusive bounds
+`x1, y1, x2, y2` (u32) within the canvas and two signed 32-bit origins.
 
-For Type 0 the expanded size may be three or four bytes per pixel.
-In either case the stream holds BGR triples and the decoder emits opaque RGBA.
+Two u32 fields follow the header and any region records. The packed size
+includes these eight bytes. The second field gives the expanded size.
 
-Type 1 stores u16 palette count, BGRA entries and byte indices. Type 2 stores
-u32 count then u32 offset/length pairs in the expanded body. A supported region
-block has subtype byte 1 at offset 0 and a u16 tile count at offset 2.
-The first tile begins at offset 116; each tile has a 92-byte header and BGRA data. Relative x, y, w,
-h are u16 at 0, 2, 6, 8. Output uses packed RGBA8 rows with transparent
-gaps between tiles. Each region has a row stride of `region.width * 4` bytes.
-Distinct payloads must be ordered and nonoverlapping.
+| Type | LZ unit | Minimum match | Expanded data |
+| --- | --- | --- | --- |
+| 0 | BGR triple | 1 | Opaque pixels. The declared size may be 3 or 4 bytes per pixel. The stream always uses 3. |
+| 1 | Byte | 2 | u16 palette size (1–256), BGRA entries, one byte per pixel indexing the palette |
+| 2 | Byte | 2 | u32 region count matching the header, then offset and signed length pairs (32 bits each) |
 
-A negative Type 2 length refers to an earlier block. Its offset and absolute
-length must match that block exactly or decoding returns `RL_ERR_BAD_FORMAT`.
-Different coordinates, dimensions or origins return `RL_ERR_UNSUPPORTED`.
-An exact duplicate shares input storage but receives its own copy of the
-decoded pixels. Successful decoding does not guarantee visual fidelity.
+LZ flag bits run low to high. A set bit copies one literal unit. A clear
+bit reads a u16 word `d` and copies `(d & 15) + minimum` units from
+`d >> 4` units back. The distance must be positive and within prior output.
+Overlapping copies are allowed. Expansion stops at the requested size.
+
+Type 2 offsets start at the beginning of the expanded data. Positive-length
+blocks follow the table in order without overlap. Zero length leaves a
+transparent region. A negative length refers to an earlier block. Its offset
+and absolute length must match exactly (`RL_ERR_BAD_FORMAT` otherwise).
+Different bounds or origins return `RL_ERR_UNSUPPORTED`.
+
+A block starts with subtype 1 (u8) and has a u16 tile count at offset 2.
+Tiles start at byte 116. Each has a 92-byte header with relative x, y,
+width and height (u16 at 0, 2, 6 and 8), followed by BGRA pixels. Tiles
+must fit the region and consume the block exactly. Uncovered pixels remain
+transparent. The decoder returns separate regions without compositing them.
 
 ## NWA
 
-44-byte header. u16 channels and depth at 0 and 2. u32 rate, compression,
-RLE, blocks, source PCM byte size, file size, sample count, block samples,
-last samples at 4..36 in steps of four. Offset 40 reserved. Level -1 stores
-raw samples. Levels 0..5 use absolute u32 block offsets at 44, initial signed
-sample per channel, then low-bit-first prediction codes. Sample count includes
-all channels. Output is signed 16-bit PCM, interleaved. Eight-bit input is
-treated as signed. Compressed levels accept RLE flags 0 and 1. Real-file
-coverage for levels 1 through 5, RLE and 8-bit input remains unverified.
+The 44-byte header starts with channel count (1 or 2) and depth (8 or 16),
+both u16. The remaining fields are 32 bits each.
+
+| Offset | Fields in order |
+| --- | --- |
+| 4, 8, 12, 16 | Sample rate, compression level, RLE flag, block count |
+| 20, 24, 28 | Source PCM byte count, packed file size, sample count |
+| 32, 36, 40 | Samples per block, samples in the final block, reserved |
+
+Rate and PCM byte count must be positive. Samples count all channels and
+must form whole frames. Level −1 stores raw PCM at byte 44. Its sample
+count is derived from the PCM byte count. Signed 8-bit values are scaled
+by 256 for 16-bit output.
+
+Levels 0–5 accept RLE flags 0 and 1. Absolute u32 block offsets start at
+byte 44 and increase strictly from beyond the table to below the packed
+size. Each block starts with one signed sample per channel, then prediction
+codes read low bit first. The final block contains at least one frame and
+cannot exceed a full block. Block totals must match the sample count.
 
 ## Seen.txt
 
-10,000 u32 offset/size pairs at zero. Two zero fields indicate an empty slot. Classic
-standalone entries use u32 header size 0x1d0 at 0 and compiler 10002 at 4.
-At 0x20, 0x24 and 0x28 are stream offset, expanded and packed lengths. The
-index and raw entries can be read without a mask. Decoding requires an
-external mask of exactly 256 bytes for either input form. The library
-does not authenticate its contents. LZ uses the G00 byte convention.
-The output contains only expanded code. Scenario execution is outside scope.
+The directory contains 10,000 u32 offset/size pairs. Two zeros mark an
+empty slot. Other entries must start at or beyond byte 80,000, have
+positive length and fit the archive. `PACL` archives are rejected.
+
+A standalone scenario has the same layout as a raw entry. The u32 header
+size at 0 must be `0x1d0` and the compiler ID at 4 must be 10002.
+The u32 fields at `0x20`, `0x24` and `0x28` give the stream offset,
+expanded length and packed length. The stream must follow the header and
+fit the entry. Expanded length must be positive and packed length must
+exceed eight bytes. Decoding requires an external 256-byte mask and uses
+the [G00](#g00) byte convention for LZ. Only expanded code is returned.
 
 ## OVK
 
-u32 count followed by 16-byte rows of u32 length, absolute offset, id and
-auxiliary size. OggS is checked at each slice start. No Ogg decoding or CRC
-validation. Views borrow the original archive. Duplicate IDs resolve to
-the first matching directory entry.
+A nonzero u32 count precedes 16-byte rows. Each row contains four u32 fields
+(length, absolute offset, ID and auxiliary size). The last field
+is ignored. Each slice must follow the directory, fit the archive and
+start with `OggS`. No CRC or audio payload checks are performed.
