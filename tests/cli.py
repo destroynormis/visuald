@@ -1,0 +1,120 @@
+"""Synthetic CLI integration checks for build and install trees."""
+
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+def limit_output():
+    import resource
+
+    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (8, 8))
+
+
+class CliTest(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory(prefix="visuald cli ")
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.image = self.root / "tiny.g00"
+        self.image.write_bytes(struct.pack("<BHHII4B", 0, 1, 1, 12, 4, 1, 1, 2, 3))
+
+    def check_cli(self, *args, code=0, error=b"", limited=False):
+        result = subprocess.run(
+            [tool, *args], cwd=self.root, capture_output=True, timeout=30,
+            preexec_fn=limit_output if limited else None,
+        )
+        self.assertEqual(result.returncode, code, result.stderr)
+        if error:
+            self.assertIn(error, result.stderr)
+        else:
+            self.assertEqual(result.stderr, b"")
+        return result.stdout
+
+    def test_verify(self):
+        self.assertEqual(self.check_cli("verify", "unknown", self.image, code=2,
+                                        error=b"Usage: rltool verify g00|nwa|ovk FILE..."), b"")
+        self.assertEqual(self.check_cli("verify", "g00", self.image).strip(), b"g00-0 OK 0")
+
+    def test_gameexe(self):
+        path = self.root / "sample.ini"
+        path.write_bytes(b'\xef\xbb\xbf#CAPTION = "First"\r\n#CAPTION = "Second"\n')
+        self.assertEqual(self.check_cli("info", path).strip(), b"Gameexe entries=2")
+        self.assertEqual(self.check_cli("gameexe", path, "--find", "#CAPTION").strip(), b'"First"')
+        self.check_cli("gameexe", path, "--find", "#missing", code=1, error=b"not found")
+        self.check_cli("info", "missing", code=1, error=b"Cannot read input")
+
+    def test_nwa(self):
+        path = self.root / "sample.nwa"
+        header = struct.pack("<HH10I", 1, 8, 44100, 0, 0, 1, 2, 50, 2, 2, 2, 0)
+        path.write_bytes(header + struct.pack("<I", 48) + b"\x80\x78")
+        self.assertEqual(self.check_cli("info", path).strip(), b"NWA channels=1 rate=44100 frames=2")
+        self.assertEqual(self.check_cli("verify", "nwa", path).strip(), b"nwa OK 0")
+        self.check_cli("nwa", path, "out.wav")
+        expected = struct.pack("<4sI8sIHHIIHH4sIhh", b"RIFF", 40, b"WAVEfmt ", 16,
+                               1, 1, 44100, 88200, 2, 16, b"data", 4, -32768, 0)
+        self.assertEqual((self.root / "out.wav").read_bytes(), expected)
+        path.write_bytes(path.read_bytes()[:-1])
+        self.check_cli("nwa", path, "bad.wav", code=1, error=b"truncated")
+        self.assertFalse((self.root / "bad.wav").exists())
+
+    def test_seen(self):
+        mask = bytes(range(256))
+        entry = bytearray(474)
+        struct.pack_into("<II", entry, 0, 464, 10002)
+        struct.pack_into("<III", entry, 32, 464, 1, 10)
+        struct.pack_into("<II", entry, 464, 10, 1)
+        entry[472:] = bytes([1 ^ mask[8], 42 ^ mask[9]])
+        directory = bytearray(80000)
+        struct.pack_into("<II", directory, 42 * 8, len(directory), len(entry))
+        (self.root / "archive").write_bytes(directory + entry)
+        (self.root / "single").write_bytes(entry)
+        self.assertEqual(self.check_cli("seen-list", "archive").strip(), b"0042 80000 474")
+        self.assertEqual(self.check_cli("info", "single").strip(), b"SEEN scenario")
+        args = ("seen-dump", "archive", "42", "out")
+        self.check_cli(*args, code=2, error=b"Usage: rltool seen-dump")
+        key = self.root / "synthetic mask"
+        self.check_cli(*args, "--mask", key, code=1, error=b"Cannot open SEEN mask file")
+        for size in (0, 255, 257):
+            key.write_bytes(bytes(size))
+            self.check_cli(*args, "--mask", key, code=1, error=b"exactly 256 bytes")
+        key.write_bytes(mask)
+        self.check_cli("seen-dump", "archive", "0", "out", "--mask", key,
+                       code=1, error=b"not found")
+        self.assertFalse((self.root / "out").exists())
+        self.check_cli(*args, "--mask", key)
+        self.check_cli("seen-dump", "single", "-", "second", "--mask", key)
+        for name in ("out", "second"):
+            self.assertEqual((self.root / name).read_bytes(), b"*")
+
+    def test_image(self):
+        self.check_cli("g00", self.image, "out")
+        output = self.root / "out.ppm"
+        self.assertEqual(output.read_bytes(), b"P6\n1 1\n255\n\x03\x02\x01")
+        output.write_bytes(b"existing")
+        self.check_cli("g00", self.image, "out", code=1, error=b"Cannot create")
+        self.assertEqual(output.read_bytes(), b"existing")
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Linux file size limit")
+    def test_output_failure(self):
+        self.check_cli("g00", self.image, "out", code=1, error=b"Output failed", limited=True)
+        self.assertFalse((self.root / "out.ppm").exists())
+        # A buffered first file fits. The second triggers a short bulk write.
+        data = b"OggS" + bytes(65536)
+        (self.root / "voices.ovk").write_bytes(
+            struct.pack("<9I", 2, 4, 36, 1, 0, len(data), 40, 2, 0) + b"OggS" + data
+        )
+        self.check_cli("ovk-extract", "voices.ovk", ".", code=1,
+                       error=b"Output failed", limited=True)
+        self.assertEqual((self.root / "1.ogg").read_bytes(), b"OggS")
+        self.assertFalse((self.root / "2.ogg").exists())
+
+
+if __name__ == "__main__":
+    tool = Path(sys.argv.pop(1)).resolve()
+    unittest.main()

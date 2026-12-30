@@ -1,0 +1,217 @@
+name: C11
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { cc: gcc, cxx: g++, sanitize: 'OFF' }
+          - { cc: clang, cxx: clang++, sanitize: 'ON' }
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -DRL_CHECK_CXX=ON -DRL_TEST_CLI=ON -DRL_SANITIZE=${{ matrix.sanitize }} -DRL_FUZZ=${{ matrix.sanitize }}
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure
+      - if: matrix.cc == 'clang'
+        shell: bash
+        run: |
+          mkdir -p evidence
+          build/fuzz_decoders -max_total_time=600 -max_len=131072 -timeout=10 -print_final_stats=1 2>&1 | tee evidence/fuzz.log
+          awk '/^Done [0-9]+ runs in [0-9]+ second/ && $5 >= 600 { ok=1 } END { exit !ok }' evidence/fuzz.log
+      - name: Record test evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/revision.txt
+          if test -f build/Testing/Temporary/LastTest.log; then
+            cp build/Testing/Temporary/LastTest.log evidence/ctest.log
+          fi
+          cd evidence
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: linux-${{ matrix.cc }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -A x64
+      - run: cmake --build build --config Release
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Record test evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/revision.txt
+          if test -f build/Testing/Temporary/LastTest.log; then
+            cp build/Testing/Temporary/LastTest.log evidence/ctest.log
+          fi
+          cd evidence
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: windows-msvc
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
+
+  package:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        shared: ['OFF', 'ON']
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DBUILD_SHARED_LIBS=${{ matrix.shared }}
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure --no-tests=error
+      - run: cmake --install build --config Release --prefix "${{ github.workspace }}/stage"
+      - name: Check Linux shared library version and SONAME
+        if: runner.os == 'Linux' && matrix.shared == 'ON'
+        run: |
+          lib=$(find stage -type f -name 'libvisuald.so.0.1.0' -print -quit)
+          test -f "$lib"
+          test "$(dirname "$lib")/libvisuald.so.1" -ef "$lib"
+          readelf -d "$lib" | grep -F 'Library soname: [libvisuald.so.1]'
+      - name: Check Linux exports and dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p evidence
+          env -u LD_LIBRARY_PATH ldd stage/bin/rltool | tee evidence/dependencies.txt
+          if grep -q 'not found' evidence/dependencies.txt; then exit 1; fi
+          if [[ '${{ matrix.shared }}' == ON ]]; then
+            grep -F 'libvisuald.so.1 =>' evidence/dependencies.txt
+            lib=$(find stage -type f -name 'libvisuald.so.0.1.0' -print -quit)
+            nm -D --defined-only "$lib" | awk '{print $NF}' | sort > evidence/exports.txt
+            test "$(wc -l < evidence/exports.txt)" -eq 24
+            test "$(grep -c '^rl_' evidence/exports.txt)" -eq 24
+            readelf -d "$lib" > evidence/library.txt
+          elif grep -q libvisuald evidence/dependencies.txt; then exit 1; fi
+      - name: Check Windows exports and dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory evidence | Out-Null
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dump = & $vswhere -latest -products * -find 'VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          if (!$dump) { throw 'Missing dumpbin' }
+          $deps = & $dump /dependents stage/bin/rltool.exe
+          if ($LASTEXITCODE) { throw 'Dependency inspection failed' }
+          $deps | Set-Content evidence/dependencies.txt
+          $shared = '${{ matrix.shared }}' -eq 'ON'
+          if ([bool]($deps -match '^\s*visuald\.dll\s*$') -ne $shared) { throw 'Unexpected linkage' }
+          if ($shared) {
+            $symbols = & $dump /exports stage/bin/visuald.dll
+            if ($LASTEXITCODE) { throw 'Export inspection failed' }
+            $symbols | Set-Content evidence/exports.txt
+            $rows = @($symbols -match '^\s*\d+\s+[\da-f]+\s+[\da-f]+\s+')
+            if ($rows.Count -ne 24 -or @($rows -match '\srl_').Count -ne 24) { throw 'Unexpected exports' }
+            & $dump /dependents stage/bin/visuald.dll | Set-Content evidence/library.txt
+            if ($LASTEXITCODE) { throw 'DLL inspection failed' }
+          }
+      - name: Configure installed package consumer
+        run: cmake -S examples -B consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ github.workspace }}/stage"
+      - run: cmake --build consumer --config Release
+      - name: Check installed CLI without a library path override
+        if: runner.os == 'Linux'
+        run: |
+          printf '#CAPTION = "Sample"\n' > build/config.ini
+          value=$(env -u LD_LIBRARY_PATH ./stage/bin/rltool gameexe build/config.ini --find '#CAPTION')
+          test "$value" = '"Sample"'
+      - name: Run installed package consumer on Linux
+        if: runner.os == 'Linux'
+        run: ./consumer/read_caption
+      - name: Run installed package consumer on Windows
+        if: runner.os == 'Windows'
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\stage\bin;$env:PATH"
+          .\consumer\Release\read_caption.exe
+      - name: Archive the tested installation
+        shell: bash
+        run: |
+          interpreter=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then interpreter=python; fi
+          "$interpreter" tests/cli.py "$(find stage/bin -iname 'rltool*' -type f -print -quit)" -v 2>&1 | tee evidence/installed-cli.log
+          tar -czf evidence/visuald.tar.gz -C stage .
+      - name: Record test evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/revision.txt
+          if test -f build/Testing/Temporary/LastTest.log; then
+            cp build/Testing/Temporary/LastTest.log evidence/ctest.log
+          fi
+          cd evidence
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: package-${{ matrix.os }}-${{ matrix.shared }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
+
+  c-only:
+    runs-on: ubuntu-latest
+    env:
+      # Fail configuration if CMake tries to enable C++.
+      CXX: /nonexistent/cxx
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - run: cmake -S . -B build -DBUILD_TESTING=OFF
+      - run: cmake --build build --parallel
+      - run: cmake -S . -B c-tests -DBUILD_TESTING=ON -DRL_CHECK_CXX=OFF
+      - run: cmake --build c-tests --parallel
+      - run: ctest --test-dir c-tests --output-on-failure --no-tests=error
+      - name: Record test evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p evidence
+          git rev-parse HEAD > evidence/revision.txt
+          if test -f c-tests/Testing/Temporary/LastTest.log; then
+            cp c-tests/Testing/Temporary/LastTest.log evidence/ctest.log
+          fi
+          cd evidence
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: c-only
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14

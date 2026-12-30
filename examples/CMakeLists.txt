@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(read_caption LANGUAGES C)
+find_package(visuald 0.1 CONFIG REQUIRED)
+add_executable(read_caption read_caption.c)
+target_link_libraries(read_caption PRIVATE visuald::visuald)
+set_target_properties(read_caption PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
