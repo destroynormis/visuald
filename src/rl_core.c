@@ -4,7 +4,9 @@
 uint32_t rl_abi_version(void) { return RL_ABI_VERSION; }
 const char *rl_result_str(rl_result_t r) {
     static const char *const names[] = {"OK","invalid argument","bad format",
-        "unsupported","truncated","overflow","not found","out of memory"};
+        "unsupported","truncated","overflow","not found","out of memory",
+        "SEEN source missing","SEEN source access denied","cannot read SEEN source",
+        "SEEN source must contain exactly 256 bytes"};
     return (unsigned)r < sizeof names / sizeof *names ? names[r] : "unknown";
 }
 rl_limits_t rl_default_limits(void) {

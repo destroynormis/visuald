@@ -28,7 +28,11 @@ typedef enum rl_result {
   RL_ERR_TRUNCATED,
   RL_ERR_OVERFLOW,
   RL_ERR_NOT_FOUND,
-  RL_ERR_OUT_OF_MEMORY
+  RL_ERR_OUT_OF_MEMORY,
+  RL_ERR_SOURCE_MISSING,
+  RL_ERR_SOURCE_DENIED,
+  RL_ERR_SOURCE_IO,
+  RL_ERR_SOURCE_SIZE
 } rl_result_t;
 
 /* Borrowed bytes. No trailing NUL is required. */
@@ -107,6 +111,17 @@ VISUALD_API void rl_audio_free(rl_audio_t *audio);
 VISUALD_API rl_result_t rl_seen_open(rl_slice_t src, rl_seen_t *out);
 VISUALD_API rl_result_t rl_seen_get_raw(const rl_seen_t *seen, uint32_t id /* 0..9999 */, rl_slice_t *out_raw);
 #define RL_SEEN_MASK_SIZE 256u
+/* Read an authorized source up to EOF or capacity (RL_SEEN_MASK_SIZE + 1).
+ * Set *count to the number of bytes written and return RL_OK, or return an
+ * error. Do not retain dst or count. The extra byte detects excess data. */
+typedef rl_result_t (*rl_seen_provider_t)(void *user, uint8_t *dst, size_t capacity, size_t *count);
+/* After argument validation, call provider once with user. A null provider
+ * returns RL_ERR_SOURCE_MISSING. Provider errors propagate. Any successful
+ * count other than RL_SEEN_MASK_SIZE returns RL_ERR_SOURCE_SIZE. Ownership
+ * and limits match rl_seen_extract_with_mask. Contents are not verified. */
+VISUALD_API rl_result_t rl_seen_extract_with_provider(rl_slice_t raw_entry,
+    rl_seen_provider_t provider, void *user, const rl_limits_t *limits,
+    const rl_alloc_t *alloc, rl_buffer_t *out_decoded);
 /* Borrow a standalone scenario or archive entry and an exact 256-byte mask
  * for this call. A null or incorrectly sized mask returns RL_ERR_INVALID_ARG.
  * Mask contents are not authenticated. On success release the owned output

@@ -83,8 +83,12 @@ size at 0 must be `0x1d0` and the compiler ID at 4 must be 10002.
 The u32 fields at `0x20`, `0x24` and `0x28` give the stream offset,
 expanded length and packed length. The stream must follow the header and
 fit the entry. Expanded length must be positive and packed length must
-exceed eight bytes. Decoding requires an external 256-byte mask and uses
-the [G00](#g00) byte convention for LZ. Only expanded code is returned.
+exceed eight bytes. Decoding uses the [G00](#g00) byte convention for LZ.
+Only expanded code is returned.
+
+The [external mask](api.md#decoding-seen-entries) is 256 raw bytes with
+no header or text encoding. The decoder cannot verify that it matches
+the entry. Directory access does not require the mask.
 
 ## OVK
 

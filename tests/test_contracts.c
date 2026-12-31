@@ -20,6 +20,13 @@ static void release(void *ctx,void *ptr) {
     --s->live;
     free(ptr);
 }
+static rl_result_t supply(void *ctx,uint8_t *dst,size_t capacity,size_t *count) {
+    const rl_slice_t *src=ctx;
+    if (capacity<src->size) return RL_ERR_OVERFLOW;
+    memcpy(dst,src->data,src->size);
+    *count=src->size;
+    return RL_OK;
+}
 int main(void) {
     rl_gameexe_t cfg={0};
     rl_image_t image={0};
@@ -65,13 +72,25 @@ int main(void) {
         state.allowed=i;
         CHECK(rl_seen_extract_with_mask(b,mask,NULL,&allocator,&code)==RL_ERR_OUT_OF_MEMORY);
         CHECK(state.live==0 && code.size==7);
+        state.allowed=i;
+        CHECK(rl_seen_extract_with_provider(b,supply,&mask,NULL,&allocator,&code)==RL_ERR_OUT_OF_MEMORY);
+        CHECK(state.live==0 && code.size==7);
     }
+    state.allowed=2;
+    rl_buffer_t decoded={0};
+    CHECK(rl_seen_extract_with_provider(b,supply,&mask,NULL,&allocator,&decoded)==RL_OK);
+    CHECK(state.live==1 && decoded.size==1);
+    rl_buffer_free(&decoded);
+    CHECK(!state.live);
     state.allowed=0;
     CHECK(rl_nwa_decode(a,NULL,&allocator,&audio)==RL_ERR_OUT_OF_MEMORY);
     CHECK(state.live==0 && audio.sample_count==7);
     state.allowed=12;
-    scene[472]=0;
-    CHECK(rl_seen_extract_with_mask(b,mask,NULL,&allocator,&code)!=RL_OK && code.size==7 && !state.live);
+    scene[472]=0; /* A back-reference needs two bytes. Only one remains. */
+    CHECK(rl_seen_extract_with_provider(b,supply,&mask,NULL,&allocator,&code)==RL_ERR_TRUNCATED);
+    CHECK(!state.live && !code.data && code.size==7);
+    CHECK(rl_seen_extract_with_mask(b,mask,NULL,&allocator,&code)==RL_ERR_TRUNCATED);
+    CHECK(!state.live && !code.data && code.size==7);
     pixels[13]=0;
     CHECK(rl_g00_decode(p,NULL,&allocator,&image)!=RL_OK && image.width==7 && !state.live);
     sound[0]=3;

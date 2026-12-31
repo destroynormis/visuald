@@ -1,15 +1,16 @@
 # visuald 0.1.0 specification
 
-The [public header](include/visuald.h) declares 24 functions with C linkage.
-Static and shared builds expose the same API. ABI version 1 predates
-`rl_seen_extract_with_mask`. Applications that need it must check for the
-symbol at link time.
+The [public header](include/visuald.h) declares 25 functions with C linkage.
+Static and shared builds expose the same API. ABI version 1 keeps existing
+signatures, type layouts and result values. Check for the SEEN extraction
+symbol you use at link time. Older ABI 1 libraries may lack
+`rl_seen_extract_with_mask` or `rl_seen_extract_with_provider`.
 
 ## Calls and lifetimes
 
 Calls are synchronous. Independent objects can be used concurrently.
-Callers synchronize access to shared allocator state. The library performs
-no file I/O and reports input errors through `rl_result_t`.
+Callers synchronize access to shared allocator and provider state. The core
+performs no file I/O and reports input errors through `rl_result_t`.
 
 An `rl_slice_t` borrows `size` readable bytes. A null pointer requires a
 zero length. No terminator is required. Keep input immutable until the
@@ -19,6 +20,18 @@ Initialize output objects to zero. A failed parse or decode leaves the
 output unchanged. An owning result has one owner. Release it before reuse
 with the [matching function](docs/api.md). Cleanup accepts `NULL` and
 zeroed objects and clears the object after release.
+
+## SEEN sources
+
+Listing entries requires no external data. For decoding, the caller selects
+an authorized source. After checking arguments, the provider interface
+calls the supplied callback once, before parsing the entry. A callback
+error ends the call. A successful read must supply exactly 256 bytes.
+There is no fallback or content authentication.
+
+The optional [file adapter](include/visuald_stdio.h) runs in the application
+and uses the provider interface. It adds no library export. See the
+[API reference](docs/api.md#decoding-seen-entries) for source errors.
 
 ## Limits
 
@@ -33,7 +46,7 @@ Arithmetic overflow or a request above the budget returns `RL_ERR_OVERFLOW`.
 | Gameexe parse | Fixed default budget. The input must fit before BOM removal. The remaining text and pair array must fit together. |
 | G00 decode | RGBA data, unpacked stream, region descriptors and block index. Type 2 RGBA data also has a `UINT32_MAX` byte ceiling. |
 | NWA decode | Two bytes per sample across all channels. |
-| SEEN decode | Expanded code plus packed length minus eight bytes. |
+| SEEN decode | Expanded code plus packed length minus eight bytes. The fixed 257-byte provider buffer is outside the allocation budget. |
 | SEEN and OVK open | No allocation. Both validate the entire directory. |
 
 The [format notes](docs/formats.md) define accepted layouts. A successful

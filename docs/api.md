@@ -22,16 +22,32 @@ type 2, read each region at `image.rgba + region.pixel_offset` with a
 stride of `region.width * 4` bytes. Even duplicate regions occupy separate
 pixel spans within the image.
 
-For SEEN, pass a raw entry or standalone scenario and an authorized mask
-to `rl_seen_extract_with_mask`. Both slices are borrowed for the call.
-A null mask pointer or a length other than `RL_SEEN_MASK_SIZE` (256)
-returns `RL_ERR_INVALID_ARG`. The library cannot authenticate the mask.
+## Decoding SEEN entries
+
+Pass a raw archive entry or a standalone scenario. Choose a mask source
+you are authorized to use. A 256-byte mask can still produce incorrect
+output even when decoding returns `RL_OK`.
+
+The decoder borrows the entry for the call. With a valid source, an empty
+entry returns `RL_ERR_TRUNCATED`. Pass a zeroed `rl_buffer_t` by address.
+On success, the caller owns the decoded bytes and releases them with
+`rl_buffer_free`. Failure leaves the output unchanged.
+
+### From a file
+
+Include [`<visuald_stdio.h>`](../include/visuald_stdio.h) and pass a
+null-terminated path. The adapter opens that file in binary mode, reads
+up to 257 bytes to detect excess data and closes the file before decoding.
+
+For a nonempty path, the adapter distinguishes a missing file from denied
+access only when the C runtime reports the cause. An open failure without
+a recognized error code returns `RL_ERR_SOURCE_IO`.
 
 ```c
-#include <visuald.h>
+#include <visuald_stdio.h>
 
 rl_result_t read_scenario(rl_slice_t archive, uint32_t id,
-                          rl_slice_t mask, rl_buffer_t *out)
+                          const char *path, rl_buffer_t *out)
 {
     rl_seen_t seen = {0};
     rl_slice_t raw = {0};
@@ -41,14 +57,28 @@ rl_result_t read_scenario(rl_slice_t archive, uint32_t id,
     r = rl_seen_get_raw(&seen, id, &raw);
     if (r != RL_OK)
         return r;
-    return rl_seen_extract_with_mask(raw, mask, NULL, NULL, out);
+    return rl_seen_extract_with_file(raw, path, NULL, NULL, out);
 }
 ```
 
-Pass a zeroed `rl_buffer_t` by address. On success, the buffer is independent
-of both inputs. Release it with `rl_buffer_free`. The compatibility function
-`rl_seen_extract` validates arguments, then returns `RL_ERR_UNSUPPORTED`
-without allocating or changing the output.
+### From an application
+
+Call `rl_seen_extract_with_provider(raw, provider, user, limits, alloc, out)`.
+The `rl_seen_provider_t` callback runs once with `user`, a temporary byte
+buffer, its capacity and a pointer to the byte count. Read until the source
+ends or the buffer fills. Report the actual count, including any extra byte.
+Return `RL_OK` or an error to propagate to the caller.
+
+Keep the context alive during the call. The callback must release any
+resources it opens and must not retain the buffer or count pointer.
+The library does not retain the callback or its context.
+
+### From memory
+
+Use `rl_seen_extract_with_mask(raw, mask, limits, alloc, out)` for a borrowed
+slice. A null mask pointer or a size other than `RL_SEEN_MASK_SIZE` (256)
+returns `RL_ERR_INVALID_ARG`. The legacy `rl_seen_extract` validates arguments
+and returns `RL_ERR_UNSUPPORTED` without allocating or changing the output.
 
 ## Options and errors
 
@@ -71,3 +101,7 @@ and yield zero for `NULL`.
 | `RL_ERR_OVERFLOW` | Arithmetic overflow or limit exceeded |
 | `RL_ERR_NOT_FOUND` | Missing key or ID, empty slot, or zero-based index at or beyond the count |
 | `RL_ERR_OUT_OF_MEMORY` | Allocation failed |
+| `RL_ERR_SOURCE_MISSING` | No provider, null or empty path, or file reported missing |
+| `RL_ERR_SOURCE_DENIED` | Provider or file system denied access |
+| `RL_ERR_SOURCE_IO` | Other file open, read or close error |
+| `RL_ERR_SOURCE_SIZE` | Provider or file returned a byte count other than 256 |

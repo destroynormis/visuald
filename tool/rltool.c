@@ -1,7 +1,7 @@
 #ifdef _MSC_VER
 #define _CRT_SECURE_NO_WARNINGS
 #endif
-#include "visuald.h"
+#include "visuald_stdio.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -157,24 +157,19 @@ static int seen(rl_slice_t s,const char *number,const char *path,const char *mas
         if (e!=RL_OK) return fail(e);
     }
     rl_buffer_t b={0};
-    uint8_t bytes[RL_SEEN_MASK_SIZE+1u];
-    FILE *file=fopen(mask_path,"rb");
-    if (!file) {
+    e=rl_seen_extract_with_file(raw,mask_path,NULL,NULL,&b);
+    if (e==RL_ERR_SOURCE_MISSING || e==RL_ERR_SOURCE_DENIED) {
         fprintf(stderr,"Cannot open SEEN mask file\n");
         return 1;
     }
-    size_t count=fread(bytes,1,sizeof bytes,file);
-    bool failed=ferror(file)!=0;
-    if (fclose(file)!=0 || failed) {
+    if (e==RL_ERR_SOURCE_IO) {
         fprintf(stderr,"Cannot read SEEN mask file\n");
         return 1;
     }
-    if (count!=RL_SEEN_MASK_SIZE) {
+    if (e==RL_ERR_SOURCE_SIZE) {
         fprintf(stderr,"SEEN mask file must contain exactly %u bytes\n",RL_SEEN_MASK_SIZE);
         return 1;
     }
-    rl_slice_t mask={bytes,count};
-    e=rl_seen_extract_with_mask(raw,mask,NULL,NULL,&b);
     if (e!=RL_OK) return fail(e);
     int rc=save(path,b.data,b.size);
     rl_buffer_free(&b);

@@ -110,8 +110,9 @@ jobs:
             grep -F 'libvisuald.so.1 =>' evidence/dependencies.txt
             lib=$(find stage -type f -name 'libvisuald.so.0.1.0' -print -quit)
             nm -D --defined-only "$lib" | awk '{print $NF}' | sort > evidence/exports.txt
-            test "$(wc -l < evidence/exports.txt)" -eq 24
-            test "$(grep -c '^rl_' evidence/exports.txt)" -eq 24
+            test "$(wc -l < evidence/exports.txt)" -eq 25
+            test "$(grep -c '^rl_' evidence/exports.txt)" -eq 25
+            grep -Fx rl_seen_extract_with_provider evidence/exports.txt
             readelf -d "$lib" > evidence/library.txt
           elif grep -q libvisuald evidence/dependencies.txt; then exit 1; fi
       - name: Check Windows exports and dependencies
@@ -132,7 +133,8 @@ jobs:
             if ($LASTEXITCODE) { throw 'Export inspection failed' }
             $symbols | Set-Content evidence/exports.txt
             $rows = @($symbols -match '^\s*\d+\s+[\da-f]+\s+[\da-f]+\s+')
-            if ($rows.Count -ne 24 -or @($rows -match '\srl_').Count -ne 24) { throw 'Unexpected exports' }
+            if ($rows.Count -ne 25 -or @($rows -match '\srl_').Count -ne 25) { throw 'Unexpected exports' }
+            if (!($rows -match '\srl_seen_extract_with_provider\s*$')) { throw 'Missing SEEN provider' }
             & $dump /dependents stage/bin/visuald.dll | Set-Content evidence/library.txt
             if ($LASTEXITCODE) { throw 'DLL inspection failed' }
           }

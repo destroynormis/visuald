@@ -36,7 +36,7 @@ target_include_directories(visuald PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 include(CTest)
-option(RL_CHECK_CXX "Compile the public header as C++17 during testing" ON)
+option(RL_CHECK_CXX "Test the public headers with a C++17 client" ON)
 set(cli_test_default OFF)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(cli_test_default ON)
@@ -45,9 +45,10 @@ option(RL_TEST_CLI "Run the portable CLI tests with Python 3" ${cli_test_default
 if(BUILD_TESTING)
   if(RL_CHECK_CXX)
     enable_language(CXX)
-    add_library(header_check OBJECT tests/header_cpp_check.cpp)
+    add_executable(header_check tests/header_cpp_check.cpp)
     set_target_properties(header_check PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
     target_link_libraries(header_check PRIVATE visuald)
+    add_test(NAME header_cpp COMMAND header_check)
   endif()
   if(RL_TEST_CLI)
     find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
@@ -95,7 +96,7 @@ install(TARGETS visuald rltool EXPORT visualdTargets
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES include/visuald.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES include/visuald.h include/visuald_stdio.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 install(EXPORT visualdTargets FILE visualdConfig.cmake
   NAMESPACE visuald:: DESTINATION ${package_dir})
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/visualdConfigVersion.cmake" DESTINATION ${package_dir})

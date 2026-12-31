@@ -23,18 +23,34 @@ rl_result_t rl_seen_open(rl_slice_t s,rl_seen_t *out) {
     *out=a;
     return RL_OK;
 }
+static bool valid_args(rl_slice_t s,const rl_limits_t *l,const rl_alloc_t *alloc,
+                       rl_buffer_t *out,rl_alloc_t *checked) {
+    return out && (s.data || !s.size) && (!l || l->struct_size>=sizeof *l) &&
+           rl_allocator(alloc,checked);
+}
 rl_result_t rl_seen_extract(rl_slice_t s,const rl_limits_t *l,const rl_alloc_t *alloc,rl_buffer_t *out) {
-    rl_buffer_t b={0};
-    if (!out || (!s.data && s.size) || !rl_allocator(alloc,&b.alloc) ||
-        (l && l->struct_size<sizeof *l)) return RL_ERR_INVALID_ARG;
-    return RL_ERR_UNSUPPORTED;
+    rl_alloc_t checked;
+    return valid_args(s,l,alloc,out,&checked)?RL_ERR_UNSUPPORTED:RL_ERR_INVALID_ARG;
+}
+
+rl_result_t rl_seen_extract_with_provider(rl_slice_t s,rl_seen_provider_t provider,void *user,
+    const rl_limits_t *l,const rl_alloc_t *alloc,rl_buffer_t *out) {
+    rl_alloc_t checked;
+    if (!valid_args(s,l,alloc,out,&checked)) return RL_ERR_INVALID_ARG;
+    if (!provider) return RL_ERR_SOURCE_MISSING;
+    uint8_t bytes[RL_SEEN_MASK_SIZE+1u]={0};
+    size_t count=0;
+    rl_result_t result=provider(user,bytes,sizeof bytes,&count);
+    if (result!=RL_OK) return result;
+    if (count!=RL_SEEN_MASK_SIZE) return RL_ERR_SOURCE_SIZE;
+    rl_slice_t mask={bytes,count};
+    return rl_seen_extract_with_mask(s,mask,l,&checked,out);
 }
 
 rl_result_t rl_seen_extract_with_mask(rl_slice_t s,rl_slice_t mask,
     const rl_limits_t *l,const rl_alloc_t *alloc,rl_buffer_t *out) {
     rl_buffer_t b={0};
-    if (!out || (!s.data && s.size) || !mask.data || mask.size!=RL_SEEN_MASK_SIZE ||
-        !rl_allocator(alloc,&b.alloc) || (l && l->struct_size<sizeof *l))
+    if (!mask.data || mask.size!=RL_SEEN_MASK_SIZE || !valid_args(s,l,alloc,out,&b.alloc))
         return RL_ERR_INVALID_ARG;
     rl_reader_t r={s.data,s.size,0};
     uint32_t head,ver,off,len,packed;

@@ -8,7 +8,7 @@ pixel accuracy, sample accuracy or playback compatibility.
 | [Gameexe.ini](../tests/test_gameexe.c) | Directive parsing and lookup operate on bytes. No character set detection or conversion. |
 | [G00](../tests/test_g00.c) | Types 0–2. Full type 2 composition against reference images remains unverified. Embedded JPEG is unsupported. |
 | [NWA](../tests/test_nwa.c) | Includes compressed 8-bit mono at level 0 without RLE. Real files with levels 1–5, RLE or 8-bit samples remain unverified. |
-| [SEEN](../tests/test_seen.c) | Synthetic masks cover size errors, wraparound, allocation limits and the legacy API. The CLI tests cover archives and standalone entries. Real scenario decoding remains unverified. |
+| [SEEN](../tests/test_seen.c) | Synthetic inputs cover provider errors, size checks, wraparound, allocation limits and the legacy API. CLI tests cover archives and standalone entries. Real scenario decoding remains unverified. |
 | [OVK](../tests/test_ovk.c) | Directory and Ogg signatures only. No Vorbis decoding or playback. |
 
 visuald does not execute scenarios, handle additional encryption layers or

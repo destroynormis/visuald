@@ -33,6 +33,10 @@ If you vendor the source, replace `find_package` with
 `add_subdirectory(visuald)`. The [example](examples/read_caption.c)
 reads `#CAPTION` from an in-memory configuration and prints `"Sample"`.
 
+For SEEN, [pass a file path or a callback](docs/api.md#decoding-seen-entries)
+to supply authorized data. Applications that already hold the bytes can
+keep using `rl_seen_extract_with_mask`.
+
 ## rltool
 
 With `build/stage/bin` on your path, run these commands on your own files.
@@ -51,7 +55,8 @@ rltool seen-list Seen.txt
 
 Listing SEEN entries needs no mask. To decode archive entry 42 or a
 standalone scenario, supply an authorized **256-byte binary mask**.
-visuald checks its length only. Real scenario decoding remains unverified.
+The right length does not guarantee correct output. visuald does not
+search installed games. Real scenario decoding remains unverified.
 
 ```sh
 rltool seen-dump Seen.txt 42 code.bin --mask mask.bin

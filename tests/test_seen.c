@@ -1,5 +1,69 @@
 #include "rl_internal.h"
 #include "test.h"
+#include "visuald_stdio.h"
+
+typedef struct {
+    rl_slice_t bytes;
+    rl_result_t result;
+    unsigned calls;
+} source_t;
+
+static rl_result_t provide(void *user,uint8_t *dst,size_t capacity,size_t *count) {
+    source_t *src=user;
+    ++src->calls;
+    if (capacity!=RL_SEEN_MASK_SIZE+1u) return RL_ERR_INVALID_ARG;
+    *count=src->bytes.size;
+    if (*count<=capacity) memcpy(dst,src->bytes.data,*count);
+    return src->result;
+}
+
+static int provider_cases(rl_slice_t raw,rl_slice_t mask) {
+    source_t src={mask,RL_OK,0};
+    rl_buffer_t out={0};
+    rl_limits_t limits=rl_default_limits();
+    rl_alloc_t invalid={0};
+    rl_slice_t bad_input={NULL,1};
+    out.size=7;
+    CHECK(rl_seen_extract_with_provider(raw,NULL,NULL,NULL,NULL,&out)==RL_ERR_SOURCE_MISSING);
+    CHECK(rl_seen_extract_with_file(raw,NULL,NULL,NULL,&out)==RL_ERR_SOURCE_MISSING);
+    CHECK(rl_seen_extract_with_file(raw,"",NULL,NULL,&out)==RL_ERR_SOURCE_MISSING);
+    CHECK(rl_seen_extract_with_provider(raw,provide,&src,NULL,NULL,NULL)==RL_ERR_INVALID_ARG);
+    CHECK(rl_seen_extract_with_provider(bad_input,provide,&src,NULL,NULL,&out)==RL_ERR_INVALID_ARG);
+    CHECK(rl_seen_extract_with_provider(raw,provide,&src,NULL,&invalid,&out)==RL_ERR_INVALID_ARG);
+    limits.struct_size=0;
+    CHECK(rl_seen_extract_with_provider(raw,provide,&src,&limits,NULL,&out)==RL_ERR_INVALID_ARG);
+    CHECK(!src.calls && !out.data && out.size==7);
+    /* A provider error takes precedence even if it filled the buffer. */
+    const rl_result_t failures[]={RL_ERR_SOURCE_MISSING,RL_ERR_SOURCE_DENIED,RL_ERR_SOURCE_IO};
+    for (size_t i=0;i<sizeof failures/sizeof failures[0];++i) {
+        src.result=failures[i];
+        CHECK(rl_seen_extract_with_provider(raw,provide,&src,NULL,NULL,&out)==failures[i]);
+        CHECK(src.calls==i+1 && !out.data && out.size==7);
+        CHECK(strstr(rl_result_str(failures[i]),"SEEN source")!=NULL);
+    }
+    src.result=RL_OK;
+    CHECK(strstr(rl_result_str(RL_ERR_SOURCE_SIZE),"256")!=NULL);
+    const size_t sizes[]={0,255,257,SIZE_MAX};
+    for (size_t i=0;i<sizeof sizes/sizeof sizes[0];++i) {
+        src.bytes.size=sizes[i];
+        CHECK(rl_seen_extract_with_provider(raw,provide,&src,NULL,NULL,&out)==RL_ERR_SOURCE_SIZE);
+        CHECK(!out.data && out.size==7);
+    }
+    src.bytes=mask;
+    limits=rl_default_limits();
+    limits.max_alloc_bytes=2;
+    CHECK(rl_seen_extract_with_provider(raw,provide,&src,&limits,NULL,&out)==RL_ERR_OVERFLOW);
+    CHECK(!out.data && out.size==7);
+    limits.max_alloc_bytes=3;
+    out.size=0;
+    src.calls=0;
+    CHECK(rl_seen_extract_with_provider(raw,provide,&src,&limits,NULL,&out)==RL_OK);
+    CHECK(src.calls==1 && out.size==1 && out.data[0]==42);
+    rl_buffer_free(&out);
+    CHECK(!out.data && !out.size);
+    return 0;
+}
+
 int main(void) {
     uint8_t p[80474]={128,56,1,0,218,1};
     uint8_t *q=p+80000;
@@ -15,6 +79,7 @@ int main(void) {
     CHECK(rl_seen_open(s,&a)==RL_OK);
     CHECK(rl_seen_get_raw(&a,9999,&entry)==RL_ERR_NOT_FOUND);
     CHECK(rl_seen_get_raw(&a,0,&entry)==RL_OK);
+    CHECK(provider_cases(entry,mask)==0);
     b.size=7;
     CHECK(rl_seen_extract(entry,NULL,NULL,&b)==RL_ERR_UNSUPPORTED && b.size==7);
     rl_slice_t invalid[]={{NULL,0},{NULL,256},{bytes,0},{bytes,255},{bytes,257}};

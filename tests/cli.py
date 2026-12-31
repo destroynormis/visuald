@@ -89,6 +89,16 @@ class CliTest(unittest.TestCase):
         self.assertFalse((self.root / "out").exists())
         self.check_cli(*args, "--mask", key)
         self.check_cli("seen-dump", "single", "-", "second", "--mask", key)
+        # A different literal can still form a valid stream of the same size.
+        changed = bytearray(mask)
+        changed[9] ^= 1
+        key.write_bytes(changed)
+        self.check_cli("seen-dump", "single", "-", "changed", "--mask", key)
+        self.assertEqual((self.root / "changed").read_bytes(), b"+")
+        key.unlink()
+        self.check_cli("seen-dump", "single", "-", "third", "--mask", key,
+                       code=1, error=b"Cannot open SEEN mask file")
+        self.assertFalse((self.root / "third").exists())
         for name in ("out", "second"):
             self.assertEqual((self.root / name).read_bytes(), b"*")
 
