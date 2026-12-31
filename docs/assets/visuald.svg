@@ -2,11 +2,11 @@
   <title id="title">visuald</title>
   <g fill="#D63B45">
     <path d="M8 25h13l11 29 11-29h13L39 66H25z"/>
-    <path d="M62 25h12v41H62zM62 10h12v10H62z"/>
+    <path transform="translate(1 0)" d="M62 25h12v41H62zM62 10h12v10H62z"/>
     <path d="M89 25h31l-4 10H94v6h18l8 8v9l-8 8H82l4-10h22v-6H90l-8-8v-9z"/>
     <path d="M127 25h12v28l3 3h12l3-3V25h12v41h-12v-4l-5 4h-16l-9-9z"/>
-    <path fill-rule="evenodd" d="M182 25h22l9 9v32h-12v-4l-5 4h-16l-8-8V45l8-8h21v-2h-19l-5 4h-5V34zM187 47l-3 3v3l3 3h14V47z"/>
-    <path d="M222 10h12v43l3 3h5v10h-11l-9-9z"/>
-    <path fill-rule="evenodd" d="M259 25h19V10h12v56h-12v-4l-5 4h-15l-9-9V34zM264 35l-3 3v15l3 3h14V35z"/>
+    <path transform="translate(4 0)" fill-rule="evenodd" d="M182 25h22l9 9v32h-12v-4l-5 4h-16l-8-8V45l8-8h21v-2h-19l-5 4h-5V34zM187 47l-3 3v3l3 3h14V47z"/>
+    <path transform="translate(2 0)" d="M222 10h12v43l3 3h5v10h-11l-9-9z"/>
+    <path transform="translate(2 0)" fill-rule="evenodd" d="M259 25h19V10h12v56h-12v-4l-5 4h-15l-9-9V34zM264 35l-3 3v15l3 3h14V35z"/>
   </g>
 </svg>
