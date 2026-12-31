@@ -1,4 +1,4 @@
-# visuald
+# ![visuald](docs/assets/visuald.svg)
 
 visuald is a C11 library for reading classic RealLive resources from memory.
 It parses Gameexe.ini, decodes G00 images and NWA audio, and reads SEEN
