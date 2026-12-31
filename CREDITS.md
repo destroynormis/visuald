@@ -1,6 +1,7 @@
 # Format references
 
-- [Gameexe configuration overview](https://deepwiki.com/eglaysher/rldev/4.3-gameexe-configuration)
+- Gameexe.ini lexical and directive syntax: RLdev's [lexer](https://raw.githubusercontent.com/eglaysher/rldev/master/src/rlc/iniLexer.mll) and [parser](https://raw.githubusercontent.com/eglaysher/rldev/master/src/rlc/iniParser.mly) (Haeleth, 2006; GPL-2.0-or-later).
+- [Gameexe configuration overview](https://deepwiki.com/eglaysher/rldev/4.3-gameexe-configuration) (secondary reference).
 - G00 region layout in `image.rs` from the [reallive 0.1.0 crate archive](https://static.crates.io/crates/reallive/reallive-0.1.0.crate).
 - [K. Ueno, NWA file format](https://github.com/hasenbanck/nwa/blob/master/doc/fileformat.txt), hosted in the hasenbanck/nwa repository.
 - [NWA field conventions](https://github.com/hasenbanck/nwa/blob/master/nwafile.go)

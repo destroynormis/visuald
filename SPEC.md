@@ -1,4 +1,4 @@
-# visuald 0.1.0 specification
+# visuald 0.1.1 specification
 
 The [public header](include/visuald.h) declares 25 functions with C linkage.
 Static and shared builds expose the same API. ABI version 1 keeps existing
@@ -71,8 +71,11 @@ continues after errors and any failure gives a nonzero exit status.
 Omitting `--mask FILE` from `seen-dump` returns 2. With otherwise valid
 arguments, an unreadable mask or a size other than 256 bytes returns 1.
 
-Archive IDs take one to four decimal digits. Generated G00 and OVK paths
-are limited to 4,095 bytes excluding the terminator.
+SEEN archive IDs take one to four decimal digits. Generated G00 and OVK
+paths are limited to 4,095 bytes excluding the terminator. On Windows,
+the tool uses narrow C runtime paths and arguments; filenames must be
+representable in the active code page. Arbitrary Unicode paths are not
+supported.
 
 Output files are created exclusively. On a write or close error, the tool
 tries to remove the incomplete file and reports cleanup failures. Earlier

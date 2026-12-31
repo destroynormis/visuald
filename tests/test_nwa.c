@@ -34,7 +34,41 @@ static int compressed_mono8(void) {
     return 0;
 }
 
+static int compressed_stereo16_blocks(void) {
+    /* Level 0, no RLE: two frames in the first block, one in the last.
+       Each block has two little-endian seeds followed by zero (hold) codes. */
+    uint8_t file[63] = {2, 0, 16, 0, 0x44, 0xac};
+    file[16] = 2;  /* blocks */
+    file[20] = 12; /* unpacked bytes */
+    file[24] = 63; /* packed file size */
+    file[28] = 6;  /* interleaved samples */
+    file[32] = 4;  /* samples in full block */
+    file[36] = 2;  /* samples in last block */
+    file[44] = 52;
+    file[48] = 58;
+    const uint8_t blocks[] = {
+        0xe8, 0x03, 0x18, 0xfc, 0, 0, /* seeds 1000, -1000; four holds */
+        0x2c, 0x01, 0x44, 0xfd, 0     /* seeds 300, -700; two holds */
+    };
+    const int16_t expected[] = {1000, -1000, 1000, -1000, 300, -700};
+    memcpy(file + 52, blocks, sizeof blocks);
+
+    rl_slice_t s = {file, sizeof file};
+    uint16_t channels;
+    uint32_t rate, frames;
+    CHECK(rl_nwa_probe(s, &channels, &rate, &frames) == RL_OK);
+    CHECK(channels == 2 && rate == 44100 && frames == 3);
+    rl_audio_t a = {0};
+    CHECK(rl_nwa_decode(s, NULL, NULL, &a) == RL_OK);
+    CHECK(a.channels == 2 && a.sample_rate == 44100 && a.bits_per_sample == 16);
+    CHECK(a.sample_count == 6 && a.frame_count == 3);
+    CHECK(!memcmp(a.pcm, expected, sizeof expected));
+    rl_audio_free(&a);
+    return 0;
+}
+
 int main(void) {
+    CHECK(compressed_stereo16_blocks() == 0);
     CHECK(compressed_mono8()==0);
     uint8_t p[51]={1,0,16,0,0x44,0xac,0,0,255,255,255,255};
     p[20]=4; p[45]=128; p[46]=255; p[47]=127;

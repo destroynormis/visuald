@@ -7,7 +7,7 @@ pixel accuracy, sample accuracy or playback compatibility.
 | --- | --- |
 | [Gameexe.ini](../tests/test_gameexe.c) | Directive parsing and lookup operate on bytes. No character set detection or conversion. |
 | [G00](../tests/test_g00.c) | Types 0–2. Full type 2 composition against reference images remains unverified. Embedded JPEG is unsupported. |
-| [NWA](../tests/test_nwa.c) | Includes compressed 8-bit mono at level 0 without RLE. Real files with levels 1–5, RLE or 8-bit samples remain unverified. |
+| [NWA](../tests/test_nwa.c) | Includes compressed 8-bit mono and 16-bit stereo at level 0 without RLE. Real files with levels 1–5, RLE or 8-bit samples remain unverified. |
 | [SEEN](../tests/test_seen.c) | Synthetic inputs cover provider errors, size checks, wraparound, allocation limits and the legacy API. CLI tests cover archives and standalone entries. Real scenario decoding remains unverified. |
 | [OVK](../tests/test_ovk.c) | Directory and Ogg signatures only. No Vorbis decoding or playback. |
 
@@ -54,3 +54,18 @@ For [libFuzzer](../fuzz/fuzz_decoders.c) on Linux, configure a separate
 Clang build in `fuzz-build` with `-DRL_SANITIZE=ON -DRL_FUZZ=ON`. Build
 and run `fuzz-build/fuzz_decoders -max_total_time=600 -max_len=131072`.
 The [CI workflow](../.github/workflows/ci.yml) lists platform jobs.
+
+## Release evidence
+
+For [v0.1.0](https://github.com/destroynormis/visuald/releases/tag/v0.1.0),
+the [CI run](https://github.com/destroynormis/visuald/actions/runs/53038104677)
+at revision f408252ed6e0099b1f5436e0ae6060b9e89a4dd6 passed all eight jobs.
+The libFuzzer run completed 21,502,165 iterations in 601 seconds. These
+are historical results, not validation of later revisions.
+
+The released x64 Linux static and shared variants of the CLI require
+symbols versioned GLIBC_2.34; the shared library requires GLIBC_2.14.
+These symbol versions are not a guarantee of compatibility with any
+particular distribution. The Windows CLI depends on the Microsoft Visual C++
+runtime (VCRUNTIME140.dll) and Universal CRT. In both packages, static
+means linked to visuald statically, not independent of system runtimes.

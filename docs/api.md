@@ -39,6 +39,11 @@ Include [`<visuald_stdio.h>`](../include/visuald_stdio.h) and pass a
 null-terminated path. The adapter opens that file in binary mode, reads
 up to 257 bytes to detect excess data and closes the file before decoding.
 
+On Windows, the adapter uses narrow C runtime paths in the active code
+page. To handle other Unicode paths, open files in your application and
+pass their bytes [from memory](#from-memory) or through a
+[provider](#from-an-application).
+
 For a nonempty path, the adapter distinguishes a missing file from denied
 access only when the C runtime reports the cause. An open failure without
 a recognized error code returns `RL_ERR_SOURCE_IO`.

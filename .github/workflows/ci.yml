@@ -21,6 +21,12 @@ jobs:
       - run: cmake -S . -B build -DRL_CHECK_CXX=ON -DRL_TEST_CLI=ON -DRL_SANITIZE=${{ matrix.sanitize }} -DRL_FUZZ=${{ matrix.sanitize }}
       - run: cmake --build build --parallel
       - run: ctest --test-dir build --output-on-failure
+      - name: Build shared library with fuzzing only
+        if: matrix.cc == 'clang'
+        shell: bash
+        run: |
+          cmake -S . -B fuzz-shared -DBUILD_SHARED_LIBS=ON -DBUILD_TESTING=OFF -DRL_FUZZ=ON -DRL_SANITIZE=OFF
+          cmake --build fuzz-shared --parallel
       - if: matrix.cc == 'clang'
         shell: bash
         run: |
@@ -56,6 +62,9 @@ jobs:
       - run: cmake -S . -B build -A x64
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --output-on-failure
+      - run: cmake -S . -B build-debug -A x64
+      - run: cmake --build build-debug --config Debug
+      - run: ctest --test-dir build-debug -C Debug --output-on-failure --no-tests=error
       - name: Record test evidence
         if: always()
         shell: bash
@@ -64,6 +73,9 @@ jobs:
           git rev-parse HEAD > evidence/revision.txt
           if test -f build/Testing/Temporary/LastTest.log; then
             cp build/Testing/Temporary/LastTest.log evidence/ctest.log
+          fi
+          if test -f build-debug/Testing/Temporary/LastTest.log; then
+            cp build-debug/Testing/Temporary/LastTest.log evidence/ctest-debug.log
           fi
           cd evidence
           sha256sum -- * > ../SHA256SUMS
@@ -95,7 +107,9 @@ jobs:
       - name: Check Linux shared library version and SONAME
         if: runner.os == 'Linux' && matrix.shared == 'ON'
         run: |
-          lib=$(find stage -type f -name 'libvisuald.so.0.1.0' -print -quit)
+          version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt)
+          test -n "$version"
+          lib=$(find stage -type f -name "libvisuald.so.$version" -print -quit)
           test -f "$lib"
           test "$(dirname "$lib")/libvisuald.so.1" -ef "$lib"
           readelf -d "$lib" | grep -F 'Library soname: [libvisuald.so.1]'
@@ -106,9 +120,14 @@ jobs:
           mkdir -p evidence
           env -u LD_LIBRARY_PATH ldd stage/bin/rltool | tee evidence/dependencies.txt
           if grep -q 'not found' evidence/dependencies.txt; then exit 1; fi
+          readelf --version-info stage/bin/rltool > evidence/cli-versions.txt
           if [[ '${{ matrix.shared }}' == ON ]]; then
             grep -F 'libvisuald.so.1 =>' evidence/dependencies.txt
-            lib=$(find stage -type f -name 'libvisuald.so.0.1.0' -print -quit)
+            version=$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' build/CMakeCache.txt)
+            test -n "$version"
+            lib=$(find stage -type f -name "libvisuald.so.$version" -print -quit)
+            test -f "$lib"
+            readelf --version-info "$lib" > evidence/library-versions.txt
             nm -D --defined-only "$lib" | awk '{print $NF}' | sort > evidence/exports.txt
             test "$(wc -l < evidence/exports.txt)" -eq 25
             test "$(grep -c '^rl_' evidence/exports.txt)" -eq 25

@@ -110,6 +110,62 @@ class CliTest(unittest.TestCase):
         self.check_cli("g00", self.image, "out", code=1, error=b"Cannot create")
         self.assertEqual(output.read_bytes(), b"existing")
 
+    def test_image_type1(self):
+        path = self.root / "palette.g00"
+        # Same 1x1 positive fixture as the C type-1 decoder test.
+        path.write_bytes(struct.pack("<BHHII", 1, 1, 1, 16, 7)
+                         + bytes((127, 1, 0, 1, 2, 3, 4, 0)))
+        self.assertEqual(self.check_cli("g00", path, "palette"), b"")
+        self.assertEqual((self.root / "palette.pam").read_bytes(),
+                         b"P7\nWIDTH 1\nHEIGHT 1\nDEPTH 4\nMAXVAL 255\n"
+                         b"TUPLTYPE RGB_ALPHA\nENDHDR\n\x03\x02\x01\x04")
+
+    def test_image_type2(self):
+        # The two distinct positive regions from test_g00.c, without its repeat.
+        first = bytearray(216)
+        first[0] = first[2] = first[124] = 1
+        first[122] = 2
+        first[208:] = bytes((10, 20, 30, 40, 50, 60, 70, 80))
+        second = bytearray(212)
+        for offset in (0, 2, 116, 118, 122, 124):
+            second[offset] = 1
+        second[208:] = bytes((11, 22, 33, 255))
+        body = struct.pack("<5I", 2, 20, 216, 236, 212) + first + second
+        packed = b"".join(b"\xff" + body[i:i + 8] for i in range(0, len(body), 8))
+        regions = (struct.pack("<IIIIii", 0, 0, 1, 0, 1, -2)
+                   + struct.pack("<IIIIii", 3, 1, 4, 2, -3, 5))
+        path = self.root / "two.g00"
+        path.write_bytes(struct.pack("<BHHI", 2, 6, 4, 2) + regions
+                         + struct.pack("<II", 8 + len(packed), len(body)) + packed)
+
+        self.assertEqual(self.check_cli("g00", path, "regions").splitlines(),
+                         [b"regions_0.pam x=0 y=0 origin=1,-2",
+                          b"regions_1.pam x=3 y=1 origin=-3,5"])
+        suffix = b"DEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n"
+        self.assertEqual((self.root / "regions_0.pam").read_bytes(),
+                         b"P7\nWIDTH 2\nHEIGHT 1\n" + suffix
+                         + bytes((30, 20, 10, 40, 70, 60, 50, 80)))
+        self.assertEqual((self.root / "regions_1.pam").read_bytes(),
+                         b"P7\nWIDTH 2\nHEIGHT 2\n" + suffix
+                         + bytes(12) + bytes((33, 22, 11, 255)))
+        self.assertEqual({p.name for p in self.root.glob("regions*")},
+                         {"regions_0.pam", "regions_1.pam"})
+
+    def test_ovk(self):
+        # These signature-only payloads test extraction, not Vorbis decoding.
+        first = b"OggS\x11"
+        second = b"OggS\x22\x33"
+        path = self.root / "voices.ovk"
+        path.write_bytes(struct.pack("<9I", 2, len(first), 36, 11, 0,
+                                     len(second), 36 + len(first), 7, 0)
+                         + first + second)
+        self.assertEqual(self.check_cli("ovk-list", path).splitlines(),
+                         [b"11 36 5", b"7 41 6"])
+        self.assertEqual(self.check_cli("ovk-extract", path, "."), b"")
+        self.assertEqual((self.root / "11.ogg").read_bytes(), first)
+        self.assertEqual((self.root / "7.ogg").read_bytes(), second)
+        self.assertEqual({p.name for p in self.root.glob("*.ogg")}, {"11.ogg", "7.ogg"})
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux file size limit")
     def test_output_failure(self):
         self.check_cli("g00", self.image, "out", code=1, error=b"Output failed", limited=True)
