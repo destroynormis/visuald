@@ -15,6 +15,13 @@ visuald does not execute scenarios, handle additional encryption layers or
 encode assets. KOE, NWK, GAN, ANM, PDT, OMV, AVG32 and SiglusEngine are
 outside the supported formats.
 
+For example, the [G00 tests](../tests/test_g00.c) check the full RGBA result
+on filled memory, transparent gaps in a tiled region and cleanup after a bad
+palette index. The [OVK tests](../tests/test_ovk.c) distinguish the first
+duplicate from later entries and reject a malformed final entry. The
+[CLI tests](../tests/cli.py) check list order and that malformed directories
+produce no partial listing.
+
 ## Running the tests
 
 Use a separate directory from the [C-only build](../README.md#build-and-install).
@@ -54,6 +61,29 @@ prefix and pass `-DEXPECT_REALLIVE=OFF` to the consumer checks. This also
 checks that the package defines no RealLive targets. Enable
 `-DBUILD_TESTING=ON` to run the [core tests](../tests/test_core.c)
 in the library build. These tests require only C11.
+
+Configure the main project with `-DVISUALD_BUILD_CLI=OFF` to test and
+install RealLive without a CLI. The vendored consumer fixture declares
+its own test and tool targets to check that visuald does not collide with
+their names. For explicit opt-in, set `VENDOR`, `VISUALD_BUILD_TESTS` and
+`VISUALD_BUILD_CLI` to `ON`.
+
+## Synthetic benchmarks
+
+Configure a Release build with `-DVISUALD_BUILD_BENCHMARKS=ON` and run the
+resulting `visuald_bench` executable. It emits CSV for 1024 x 1024 G00,
+uncompressed NWA, and Gameexe/OVK lookups in 16, 256 and 4096 rows.
+The first batch warms up; the following seven batches are reported. The
+decoder checks every output byte or sample outside the timed batch; lookup
+checks its result on each iteration. Compare operation counts, checksums,
+allocation calls and peak requested bytes before comparing times. For
+lookup, parsing is excluded and peak bytes are relative to the live data
+at the start of lookup. These counts do not measure process memory.
+
+Use the same compiler, build flags, runner and CPU for both versions,
+and alternate which library runs first. The timer is the C runtime's
+`clock()`; its interpretation and resolution vary by platform. Compare
+medians within a toolchain, not absolute times across systems.
 
 ## Building on Windows
 

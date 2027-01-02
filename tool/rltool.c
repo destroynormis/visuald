@@ -110,13 +110,16 @@ static int config(rl_slice_t s,const char *key,bool info) {
     rl_gameexe_t g={0};
     rl_result_t e=rl_gameexe_parse(s,NULL,&g);
     if (e!=RL_OK) return info?1:fail(e);
-    if (info) printf("Gameexe entries=%zu\n",g.count);
+    size_t count=rl_gameexe_count(&g);
+    if (info) printf("Gameexe entries=%zu\n",count);
     else if (key) {
         rl_slice_t k={(const uint8_t *)key,strlen(key)},v;
         e=rl_gameexe_find(&g,k,&v);
         if (e==RL_OK) { fwrite(v.data,1,v.size,stdout); puts(""); }
-    } else for (size_t i=0;i<g.count;++i) {
-        rl_slice_t k=g.pairs[i].key,v=g.pairs[i].value;
+    } else for (size_t i=0;i<count;++i) {
+        rl_slice_t k,v;
+        e=rl_gameexe_entry(&g,i,&k,&v);
+        if (e!=RL_OK) break;
         fwrite(k.data,1,k.size,stdout); printf(" = "); fwrite(v.data,1,v.size,stdout); puts("");
     }
     rl_gameexe_free(&g);
@@ -128,8 +131,10 @@ static int describe(rl_slice_t s) {
     uint32_t x,y;
     uint16_t ch;
     uint8_t t;
-    if (rl_ovk_open(s,NULL,&o)==RL_OK) printf("OVK entries=%zu\n",o.count);
-    else if (rl_nwa_probe(s,&ch,&x,&y)==RL_OK)
+    if (rl_ovk_open(s,NULL,&o)==RL_OK) {
+        printf("OVK entries=%zu\n",rl_ovk_count(&o));
+        rl_ovk_free(&o);
+    } else if (rl_nwa_probe(s,&ch,&x,&y)==RL_OK)
         printf("NWA channels=%u rate=%"PRIu32" frames=%"PRIu32"\n",(unsigned)ch,x,y);
     else if (rl_seen_open(s,&a)==RL_OK) puts("Seen.txt slots=10000");
     else if (s.size>=13 && rl_g00_probe(s,&t,&x,&y)==RL_OK)
@@ -179,21 +184,23 @@ static int voice(rl_slice_t s,const char *dir) {
     rl_ovk_t o={0};
     rl_result_t e=rl_ovk_open(s,NULL,&o);
     if (e!=RL_OK) return fail(e);
-    for (size_t i=0;i<o.count;++i) {
+    size_t count=rl_ovk_count(&o);
+    int rc=0;
+    for (size_t i=0;i<count;++i) {
         uint32_t id;
         rl_slice_t v;
         e=rl_ovk_entry(&o,i,&id,&v);
-        if (e!=RL_OK) return fail(e);
+        if (e!=RL_OK) { rc=fail(e); break; }
         if (!dir) printf("%"PRIu32" %td %zu\n",id,v.data-s.data,v.size);
         else {
             char path[4096];
             int n=snprintf(path,sizeof path,"%s/%"PRIu32".ogg",dir,id);
-            if (n<0 || (size_t)n>=sizeof path) return fail(RL_ERR_OVERFLOW);
-            if (save(path,v.data,v.size)) return 1;
+            if (n<0 || (size_t)n>=sizeof path) { rc=fail(RL_ERR_OVERFLOW); break; }
+            if (save(path,v.data,v.size)) { rc=1; break; }
         }
     }
     rl_ovk_free(&o);
-    return 0;
+    return rc;
 }
 typedef enum { CMD_INVALID, CMD_INFO, CMD_GAMEEXE, CMD_G00, CMD_NWA, CMD_SEEN_LIST, CMD_SEEN_DUMP, CMD_OVK_LIST, CMD_OVK_EXTRACT } command_t;
 

@@ -112,6 +112,11 @@ and returns `RL_ERR_UNSUPPORTED` without allocating or changing the output.
 
 ## Options and errors
 
+An image, audio result, Gameexe table or extracted buffer owns allocations.
+Copying its struct does not create another owner: do not free both copies.
+A slice copies only a pointer and a size, not the bytes. Keep its source
+alive and immutable until the last read.
+
 Pass `NULL` for the default allocator or supply all three callbacks with
 `malloc`-compatible alignment and semantics. Each owner copies the callbacks
 and user pointer. Keep the context alive until release. OVK validates the

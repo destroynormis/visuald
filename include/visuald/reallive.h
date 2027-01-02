@@ -6,6 +6,8 @@
 extern "C" {
 #endif
 
+/* These legacy visibility macros belong exclusively to the RealLive binary.
+   Other modules must define their own import and export controls. */
 #if defined(_WIN32) && defined(VISUALD_SHARED)
 #  if defined(VISUALD_BUILDING)
 #    define VISUALD_API __declspec(dllexport)

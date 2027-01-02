@@ -18,9 +18,18 @@ if(RL_SANITIZE)
 endif()
 
 include(GNUInstallDirs)
-option(VISUALD_BUILD_REALLIVE "Build the RealLive library and rltool" ON)
-option(BUILD_TESTING "Build the tests" ${VISUALD_BUILD_REALLIVE})
-include(CTest)
+option(VISUALD_BUILD_REALLIVE "Build the RealLive library" ON)
+set(visuald_standalone OFF)
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  set(visuald_standalone ON)
+  option(BUILD_TESTING "Enable standalone tests" ${VISUALD_BUILD_REALLIVE})
+  # Do not cache a derived default: reconfiguring BUILD_TESTING must take effect.
+  if(NOT DEFINED VISUALD_BUILD_TESTS)
+    set(VISUALD_BUILD_TESTS ${BUILD_TESTING})
+  endif()
+else()
+  option(VISUALD_BUILD_TESTS "Build visuald tests" OFF)
+endif()
 
 add_library(visuald_core INTERFACE)
 add_library(visuald::core ALIAS visuald_core)
@@ -32,15 +41,24 @@ target_include_directories(visuald_core INTERFACE
 install(TARGETS visuald_core EXPORT visualdTargets)
 install(FILES include/visuald/core.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/visuald)
 
-if(BUILD_TESTING)
-  add_executable(test_core tests/test_core.c)
-  target_link_libraries(test_core PRIVATE visuald::core)
-  add_test(NAME core COMMAND test_core)
+if(VISUALD_BUILD_TESTS)
+  enable_testing()
+  add_executable(visuald_test_core tests/test_core.c)
+  target_link_libraries(visuald_test_core PRIVATE visuald::core)
+  add_test(NAME visuald.core COMMAND visuald_test_core)
+endif()
+
+set(visuald_binaries "")
+if(VISUALD_BUILD_REALLIVE)
+  include(cmake/reallive.cmake)
 endif()
 
 set(version_options "")
-if(VISUALD_BUILD_REALLIVE)
-  include(cmake/reallive.cmake)
+if(visuald_binaries)
+  install(TARGETS ${visuald_binaries} EXPORT visualdTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 else()
   set(version_options ARCH_INDEPENDENT)
 endif()

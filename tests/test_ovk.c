@@ -28,6 +28,10 @@ static int ordered_entries(void) {
     CHECK(entry.data == p + 52 && entry.size == 5 && entry.data[4] == 0x11);
     CHECK(rl_ovk_find(&a, 9, &entry) == RL_OK && entry.data == p + 57 && entry.size == 6);
     rl_ovk_free(&a);
+    /* Validate the final entry before exposing any entries. */
+    p[63] = 'X';
+    CHECK(rl_ovk_open(s, NULL, &a) == RL_ERR_BAD_FORMAT);
+    CHECK(rl_ovk_count(&a) == 0 && !a.src.data);
     return 0;
 }
 

@@ -45,9 +45,13 @@ class CliTest(unittest.TestCase):
         path = self.root / "sample.ini"
         path.write_bytes(b'\xef\xbb\xbf#CAPTION = "First"\r\n#CAPTION = "Second"\n')
         self.assertEqual(self.check_cli("info", path).strip(), b"Gameexe entries=2")
+        self.assertEqual(self.check_cli("gameexe", path).replace(b"\r\n", b"\n"),
+                         b'#CAPTION = "First"\n#CAPTION = "Second"\n')
         self.assertEqual(self.check_cli("gameexe", path, "--find", "#CAPTION").strip(), b'"First"')
         self.check_cli("gameexe", path, "--find", "#missing", code=1, error=b"not found")
         self.check_cli("info", "missing", code=1, error=b"Cannot read input")
+        path.write_bytes(b"#VALID = 1\n#INVALID\n")
+        self.assertEqual(self.check_cli("gameexe", path, code=1, error=b"bad format"), b"")
 
     def test_nwa(self):
         path = self.root / "sample.nwa"
@@ -159,12 +163,15 @@ class CliTest(unittest.TestCase):
         path.write_bytes(struct.pack("<9I", 2, len(first), 36, 11, 0,
                                      len(second), 36 + len(first), 7, 0)
                          + first + second)
+        self.assertEqual(self.check_cli("info", path).strip(), b"OVK entries=2")
         self.assertEqual(self.check_cli("ovk-list", path).splitlines(),
                          [b"11 36 5", b"7 41 6"])
         self.assertEqual(self.check_cli("ovk-extract", path, "."), b"")
         self.assertEqual((self.root / "11.ogg").read_bytes(), first)
         self.assertEqual((self.root / "7.ogg").read_bytes(), second)
         self.assertEqual({p.name for p in self.root.glob("*.ogg")}, {"11.ogg", "7.ogg"})
+        path.write_bytes(path.read_bytes()[:-1])
+        self.assertEqual(self.check_cli("ovk-list", path, code=1, error=b"bad format"), b"")
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "Linux file size limit")
     def test_output_failure(self):

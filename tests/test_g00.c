@@ -1,7 +1,41 @@
 #include <visuald/reallive.h>
 #include <string.h>
+#include <stdlib.h>
 #include "test.h"
 
+/* A filled allocation exposes skipped pixels without depending on malloc. */
+static void *filled_alloc(void *user,size_t n) {
+    void *p=malloc(n);
+    if (p) { memset(p,0xa5,n); ++*(size_t *)user; }
+    return p;
+}
+static void *filled_realloc(void *user,void *p,size_t n) {
+    if (!p) return filled_alloc(user,n);
+    return realloc(p,n);
+}
+static void filled_free(void *user,void *p) {
+    if (p) { --*(size_t *)user; free(p); }
+}
+static int dense_case(void) {
+    uint8_t rgb[]={0,2,0,1,0,15,0,0,0,6,0,0,0,3,1,2,3,8,7,6};
+    uint8_t indexed[]={1,2,0,1,0,17,0,0,0,8,0,0,0,255,1,0,4,3,2,1,0,0};
+    const uint8_t a[]={3,2,1,255,6,7,8,255},b[]={2,3,4,1,2,3,4,1};
+    size_t live=0;
+    rl_alloc_t alloc={filled_alloc,filled_realloc,filled_free,&live};
+    rl_image_t im={0};
+    rl_slice_t s={rgb,sizeof rgb};
+    CHECK(rl_g00_decode(s,NULL,&alloc,&im)==RL_OK);
+    CHECK(im.rgba_size==sizeof a && !memcmp(im.rgba,a,sizeof a));
+    rl_image_free(&im);
+    s.data=indexed; s.size=sizeof indexed;
+    CHECK(rl_g00_decode(s,NULL,&alloc,&im)==RL_OK);
+    CHECK(im.rgba_size==sizeof b && !memcmp(im.rgba,b,sizeof b));
+    rl_image_free(&im);
+    indexed[sizeof indexed-1]=1; /* Bad palette index after one written pixel. */
+    CHECK(rl_g00_decode(s,NULL,&alloc,&im)==RL_ERR_BAD_FORMAT);
+    CHECK(!live && !im.rgba && !im.regions && !im.rgba_size && !im.width);
+    return 0;
+}
 static int sample(uint8_t *p,size_t len,uint8_t alpha) {
     rl_image_t im={0};
     rl_slice_t s={p,len};
@@ -101,7 +135,9 @@ static int multi_region_case(void) {
     }
     rl_image_t im={0};
     rl_slice_t s={file,sizeof file};
-    CHECK(rl_g00_decode(s,NULL,NULL,&im)==RL_OK);
+    size_t live=0;
+    rl_alloc_t alloc={filled_alloc,filled_realloc,filled_free,&live};
+    CHECK(rl_g00_decode(s,NULL,&alloc,&im)==RL_OK);
     CHECK(im.type==2 && im.width==6 && im.height==4 && im.region_count==3 && im.rgba_size==sizeof expected);
     const rl_g00_region_t *r=im.regions;
     CHECK(r[0].x==0 && r[0].y==0 && r[0].width==2 && r[0].height==1 && r[0].origin_x==1 && r[0].origin_y==-2 && r[0].pixel_offset==0);
@@ -109,10 +145,12 @@ static int multi_region_case(void) {
     CHECK(r[2].x==0 && r[2].y==0 && r[2].width==2 && r[2].height==1 && r[2].origin_x==1 && r[2].origin_y==-2 && r[2].pixel_offset==24);
     CHECK(!memcmp(im.rgba,expected,sizeof expected));
     rl_image_free(&im);
+    CHECK(!live);
     return 0;
 }
 
 int main(void) {
+    CHECK(dense_case()==0);
     CHECK(multi_region_case()==0);
     CHECK(duplicate_case()==0);
     uint8_t a[]={0,1,0,1,0,12,0,0,0,3,0,0,0,1,1,2,3};

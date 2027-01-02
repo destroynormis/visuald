@@ -22,7 +22,8 @@ library. For WinLibs on Windows, see the [build script](docs/validation.md#build
 For just the [checked size and byte reading helpers](docs/api.md#core),
 configure a fresh build with `-DVISUALD_BUILD_REALLIVE=OFF` and install
 to a separate prefix. This installs the header-only core without the
-RealLive library, its headers or `rltool`.
+RealLive library, its headers or `rltool`. To keep RealLive but omit the
+CLI, use `-DVISUALD_BUILD_CLI=OFF` instead.
 
 ## Link an application
 
@@ -38,7 +39,12 @@ target_link_libraries(my_app PRIVATE visuald::reallive)
 For core alone, use the `core` component, `visuald::core` and
 [`<visuald/core.h>`](include/visuald/core.h). If you vendor the source,
 replace `find_package` with `add_subdirectory(visuald)`. Both targets
-work in either setup.
+work in either setup. A vendored build skips visuald's tests and CLI by
+default, even if the parent enables testing. Set `VISUALD_BUILD_TESTS`
+or `VISUALD_BUILD_CLI` to `ON` before `add_subdirectory` to opt in.
+When enabling tests, call `enable_testing()` in the parent. In a standalone
+build, `BUILD_TESTING` sets the default unless `VISUALD_BUILD_TESTS` is set
+explicitly.
 
 The original `<visuald.h>` and `visuald::visuald` still select RealLive.
 The [example](examples/read_caption.c)

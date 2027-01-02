@@ -230,10 +230,25 @@ jobs:
       - run: cmake -S . -B c-tests -DBUILD_TESTING=ON -DRL_CHECK_CXX=OFF
       - run: cmake --build c-tests --parallel
       - run: ctest --test-dir c-tests --output-on-failure --no-tests=error
+      - name: Install RealLive without the CLI
+        run: |
+          cmake -S . -B lib-only -DVISUALD_BUILD_CLI=OFF -DBUILD_TESTING=OFF
+          cmake --build lib-only --parallel
+          cmake --install lib-only --prefix "$PWD/lib-stage"
+          test ! -e lib-stage/bin/rltool
+          cmake -S tests/consumer -B lib-client -DCMAKE_PREFIX_PATH="$PWD/lib-stage" -DEXPECT_CLI=OFF
+          cmake --build lib-client --parallel
+          ctest --test-dir lib-client --output-on-failure --no-tests=error
+      - name: Enable visuald tests and CLI in a C-only parent
+        run: |
+          cmake -S tests/consumer -B opt-in -DVENDOR=ON -DVISUALD_BUILD_TESTS=ON -DVISUALD_BUILD_CLI=ON -DRL_CHECK_CXX=OFF -DEXPECT_CLI=ON
+          cmake --build opt-in --parallel
+          ctest --test-dir opt-in --output-on-failure --no-tests=error
       - name: Check the header-only package without RealLive
         run: |
-          cmake -S . -B core -DVISUALD_BUILD_REALLIVE=OFF
+          cmake -S . -B core -DVISUALD_BUILD_REALLIVE=OFF -DVISUALD_BUILD_TESTS=ON
           cmake --build core --parallel
+          ctest --test-dir core --output-on-failure --no-tests=error
           cmake --install core --prefix "$PWD/core-stage"
           test -f core-stage/include/visuald/core.h
           test ! -e core-stage/include/visuald.h

@@ -13,6 +13,23 @@ signatures, type layouts and result values. Check for the SEEN extraction
 symbol you use at link time. Older ABI 1 libraries may lack
 `rl_seen_extract_with_mask` or `rl_seen_extract_with_provider`.
 
+The build-time dependencies are:
+
+```text
+rltool or application -> visuald::reallive -> visuald::core
+core-only application ---------------------> visuald::core
+```
+
+`rltool` handles files and calls RealLive through its public API. Format
+decoding, LZ expansion and allocator policy stay inside RealLive; they
+are not services of the core. Public result layouts belong to the RealLive
+ABI. Applications may read documented image and audio fields directly;
+use the count, entry and find functions to inspect tables.
+
+The legacy `VISUALD_SHARED`, `VISUALD_BUILDING` and `VISUALD_API` macros
+control only RealLive's visibility. A separately compiled module must
+use distinct symbols and export definitions; core exports no symbols.
+
 ## Calls and lifetimes
 
 Calls are synchronous. Independent objects can be used concurrently.

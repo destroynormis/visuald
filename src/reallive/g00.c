@@ -161,7 +161,8 @@ static rl_result_t decode(rl_slice_t s,rl_limits_t lim,rl_image_t *im) {
         im->rgba=im->alloc.alloc(im->alloc.user,im->rgba_size);
         if (!im->rgba) err=RL_ERR_OUT_OF_MEMORY;
         else {
-            memset(im->rgba,0,im->rgba_size);
+            /* Only tiled regions can leave pixels unwritten. */
+            if (im->type==2) memset(im->rgba,0,im->rgba_size);
             visuald_reader raw={buf,len,0};
             err=render(im,raw,blocks);
         }
