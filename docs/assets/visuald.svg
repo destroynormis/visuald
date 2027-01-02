@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="300" height="76" viewBox="0 0 300 76" role="img" aria-labelledby="title">
   <title id="title">visuald</title>
-  <g fill="#D63B45">
+  <g fill="#527C96">
     <path d="M8 25h13l11 29 11-29h13L39 66H25z"/>
     <path transform="translate(1 0)" d="M62 25h12v41H62zM62 10h12v10H62z"/>
     <path d="M89 25h31l-4 10H94v6h18l8 8v9l-8 8H82l4-10h22v-6H90l-8-8v-9z"/>
