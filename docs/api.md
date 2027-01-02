@@ -1,7 +1,32 @@
 # C API
 
-Include [`<visuald.h>`](../include/visuald.h). The header supports C11
-and C++17. When linking a Windows DLL without the CMake target, define
+Both modules support C11 and C++17. See the [CMake targets](../README.md#link-an-application).
+
+## Core
+
+[`<visuald/core.h>`](../include/visuald/core.h) provides inline functions
+that return `bool`. They allocate no memory. Failure leaves the output and
+cursor unchanged. Output pointers must refer to writable storage separate
+from the reader and its input. A null output returns `false`.
+
+- `visuald_size_add(a, b, out)` and `visuald_size_mul(a, b, out)` store a
+  `size_t` sum or product. Overflow returns `false`.
+- `visuald_range_fits(size, offset, length)` checks a byte range without
+  adding its endpoints. An empty range at `size` fits.
+- Initialize `visuald_reader` with a borrowed byte pointer, the readable
+  byte count and the starting offset. Keep the bytes alive and immutable.
+  `visuald_has(reader, n)` checks for at least `n` bytes at `pos`. A null
+  reader, null data or an offset past the end fails even for zero bytes.
+- `visuald_read_u8`, `visuald_read_u16_le`, `visuald_read_u32_le` and
+  `visuald_read_i32_le` take a reader pointer and an output pointer of the
+  corresponding integer type. They read 1, 2, 4 and 4 bytes respectively,
+  advancing `pos` by that count on success. Multibyte values use little-endian
+  order. Missing bytes return `false`.
+
+## RealLive
+
+Include [`<visuald/reallive.h>`](../include/visuald/reallive.h) or
+`<visuald.h>`. When linking a Windows DLL without the CMake target, define
 `VISUALD_SHARED` before including the header and link the import library.
 
 Compare `rl_abi_version()` with `RL_ABI_VERSION` (1). See the

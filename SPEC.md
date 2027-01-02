@@ -1,6 +1,13 @@
 # visuald 0.1.1 specification
 
-The [public header](include/visuald.h) declares 25 functions with C linkage.
+## Modules
+
+[Core](include/visuald/core.h) provides checked size arithmetic, byte ranges
+and little-endian reads. It has no compiled library or RealLive dependency.
+Its [inline functions](docs/api.md#core) leave the cursor and outputs unchanged
+on failure.
+
+[RealLive](include/visuald/reallive.h) declares 25 functions with C linkage.
 Static and shared builds expose the same API. ABI version 1 keeps existing
 signatures, type layouts and result values. Check for the SEEN extraction
 symbol you use at link time. Older ABI 1 libraries may lack
@@ -9,8 +16,8 @@ symbol you use at link time. Older ABI 1 libraries may lack
 ## Calls and lifetimes
 
 Calls are synchronous. Independent objects can be used concurrently.
-Callers synchronize access to shared allocator and provider state. The core
-performs no file I/O and reports input errors through `rl_result_t`.
+Callers synchronize access to shared allocator and provider state. The RealLive
+library performs no file I/O and reports input errors through `rl_result_t`.
 
 An `rl_slice_t` borrows `size` readable bytes. A null pointer requires a
 zero length. No terminator is required. Keep input immutable until the

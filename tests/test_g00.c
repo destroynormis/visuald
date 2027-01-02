@@ -1,4 +1,5 @@
-#include "rl_internal.h"
+#include <visuald/reallive.h>
+#include <string.h>
 #include "test.h"
 
 static int sample(uint8_t *p,size_t len,uint8_t alpha) {

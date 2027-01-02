@@ -1,3 +1,5 @@
+#include <visuald/core.h>
+#include <visuald/reallive.h>
 #include "visuald.h"
 #include "visuald_stdio.h"
 #include "test.h"
@@ -14,6 +16,9 @@ int main() {
 
     // A standalone scenario with one literal and a synthetic zero mask.
     uint8_t entry[474]={208,1,0,0,18,39};
+    visuald_reader reader{entry,sizeof entry,0};
+    uint32_t offset=0;
+    CHECK(visuald_read_u32_le(&reader,&offset) && offset==464 && reader.pos==4);
     entry[32]=208; entry[33]=1; entry[36]=1; entry[40]=10;
     entry[464]=10; entry[468]=1; entry[472]=1; entry[473]=42;
     rl_slice_t raw{entry,sizeof entry};

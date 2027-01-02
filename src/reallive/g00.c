@@ -1,13 +1,13 @@
-#include "rl_internal.h"
+#include "internal.h"
 
 rl_result_t rl_g00_probe(rl_slice_t s,uint8_t *t,uint32_t *w,uint32_t *h) {
     if (!t || !w || !h || (!s.data && s.size)) return RL_ERR_INVALID_ARG;
     if (s.size < 5) return RL_ERR_TRUNCATED;
     if (*s.data > 2) return RL_ERR_UNSUPPORTED;
     uint16_t x=0,y=0;
-    rl_reader_t r = {s.data,s.size,1};
-    rl_read_u16_le(&r,&x);
-    rl_read_u16_le(&r,&y);
+    visuald_reader r = {s.data,s.size,1};
+    visuald_read_u16_le(&r,&x);
+    visuald_read_u16_le(&r,&y);
     if (!x || !y) return RL_ERR_BAD_FORMAT;
     *w=x; *h=y; *t=*s.data;
     return RL_OK;
@@ -44,13 +44,13 @@ static rl_result_t duplicate_region(rl_image_t *im,size_t dst,const g00_block_t 
     return RL_OK;
 }
 
-static rl_result_t render(rl_image_t *im,rl_reader_t raw,g00_block_t *blocks) {
+static rl_result_t render(rl_image_t *im,visuald_reader raw,g00_block_t *blocks) {
     size_t pixels=im->rgba_size/4;
     if (!im->type) {
         for (size_t i=0;i<pixels;++i) pixel(im->rgba+4*i,raw.data+3*i,false);
     } else if (im->type==1) {
         uint16_t n;
-        if (!rl_read_u16_le(&raw,&n) || !n || n>256 || !rl_has(&raw,n*4u+pixels))
+        if (!visuald_read_u16_le(&raw,&n) || !n || n>256 || !visuald_has(&raw,n*4u+pixels))
             return RL_ERR_BAD_FORMAT;
         for (size_t i=0;i<pixels;++i) {
             unsigned k=raw.data[2+n*4u+i];
@@ -59,35 +59,35 @@ static rl_result_t render(rl_image_t *im,rl_reader_t raw,g00_block_t *blocks) {
         }
     } else {
         uint32_t count;
-        if (!rl_read_u32_le(&raw,&count) || count!=im->region_count) return RL_ERR_BAD_FORMAT;
+        if (!visuald_read_u32_le(&raw,&count) || count!=im->region_count) return RL_ERR_BAD_FORMAT;
         size_t previous=4+im->region_count*8,used=0;
         for (size_t i=0;i<count;++i) {
             const rl_g00_region_t *g=im->regions+i;
             uint32_t off,len;
-            if (!rl_read_u32_le(&raw,&off) || !rl_read_u32_le(&raw,&len)) return RL_ERR_TRUNCATED;
+            if (!visuald_read_u32_le(&raw,&off) || !visuald_read_u32_le(&raw,&len)) return RL_ERR_TRUNCATED;
             if (!len) continue;
             if (len>INT32_MAX) {
                 rl_result_t e=duplicate_region(im,i,blocks,used,off,0u-len);
                 if (e!=RL_OK) return e;
                 continue;
             }
-            if (off<previous || off>raw.size || len>raw.size-off || len<116) return RL_ERR_BAD_FORMAT;
+            if (off<previous || !visuald_range_fits(raw.size,off,len) || len<116) return RL_ERR_BAD_FORMAT;
             previous=(size_t)off+len;
-            rl_reader_t b={raw.data+off,len,116};
+            visuald_reader b={raw.data+off,len,116};
             uint16_t tiles=0;
             if (b.data[0]!=1) return RL_ERR_UNSUPPORTED;
             b.pos=2;
-            if (!rl_read_u16_le(&b,&tiles)) return RL_ERR_TRUNCATED;
+            if (!visuald_read_u16_le(&b,&tiles)) return RL_ERR_TRUNCATED;
             b.pos=116;
             for (unsigned t=0;t<tiles;++t) {
                 uint16_t x=0,y=0,w=0,h=0;
-                if (!rl_has(&b,92)) return RL_ERR_TRUNCATED;
-                rl_read_u16_le(&b,&x); rl_read_u16_le(&b,&y); b.pos+=2;
-                rl_read_u16_le(&b,&w); rl_read_u16_le(&b,&h); b.pos+=82;
+                if (!visuald_has(&b,92)) return RL_ERR_TRUNCATED;
+                visuald_read_u16_le(&b,&x); visuald_read_u16_le(&b,&y); b.pos+=2;
+                visuald_read_u16_le(&b,&w); visuald_read_u16_le(&b,&h); b.pos+=82;
                 if (x>g->width || w>g->width-x || y>g->height || h>g->height-y)
                     return RL_ERR_BAD_FORMAT;
                 if (!w || !h) continue;
-                if (!rl_has(&b,(size_t)w*h*4)) return RL_ERR_TRUNCATED;
+                if (!visuald_has(&b,(size_t)w*h*4)) return RL_ERR_TRUNCATED;
                 for (size_t row=0;row<h;++row) {
                     size_t dst=g->pixel_offset+4*((row+y)*g->width+x);
                     for (size_t col=0;col<w;++col,b.pos+=4)
@@ -108,13 +108,13 @@ static rl_result_t decode(rl_slice_t s,rl_limits_t lim,rl_image_t *im) {
     if (err!=RL_OK) return err;
     size_t budget=lim.max_alloc_bytes;
     if (im->width>lim.max_image_dim || im->height>lim.max_image_dim) return RL_ERR_OVERFLOW;
-    rl_reader_t r={s.data,s.size,5};
+    visuald_reader r={s.data,s.size,5};
     if (im->type==2) {
         uint32_t n;
-        if (!rl_read_u32_le(&r,&n)) return RL_ERR_TRUNCATED;
+        if (!visuald_read_u32_le(&r,&n)) return RL_ERR_TRUNCATED;
         if (!n || n>(s.size-r.pos)/24) return RL_ERR_BAD_FORMAT;
         size_t bytes;
-        if (!rl_mul(n,sizeof *im->regions,&bytes) || bytes>budget) return RL_ERR_OVERFLOW;
+        if (!visuald_size_mul(n,sizeof *im->regions,&bytes) || bytes>budget) return RL_ERR_OVERFLOW;
         budget-=bytes;
         im->regions=im->alloc.alloc(im->alloc.user,bytes);
         if (!im->regions) return RL_ERR_OUT_OF_MEMORY;
@@ -122,26 +122,26 @@ static rl_result_t decode(rl_slice_t s,rl_limits_t lim,rl_image_t *im) {
         for (size_t i=0;i<n;++i) {
             rl_g00_region_t *g=im->regions+i;
             uint32_t right=0,bottom=0;
-            rl_read_u32_le(&r,&g->x); rl_read_u32_le(&r,&g->y);
-            rl_read_u32_le(&r,&right); rl_read_u32_le(&r,&bottom);
-            rl_read_i32_le(&r,&g->origin_x); rl_read_i32_le(&r,&g->origin_y);
+            visuald_read_u32_le(&r,&g->x); visuald_read_u32_le(&r,&g->y);
+            visuald_read_u32_le(&r,&right); visuald_read_u32_le(&r,&bottom);
+            visuald_read_i32_le(&r,&g->origin_x); visuald_read_i32_le(&r,&g->origin_y);
             if (right<g->x || bottom<g->y || right>=im->width || bottom>=im->height)
                 return RL_ERR_BAD_FORMAT;
             g->width=right-g->x+1; g->height=bottom-g->y+1;
             g->pixel_offset=(uint32_t)im->rgba_size;
             size_t area=(size_t)g->width*g->height;
-            if (!rl_mul(area,4,&bytes) || !rl_add(im->rgba_size,bytes,&im->rgba_size)
+            if (!visuald_size_mul(area,4,&bytes) || !visuald_size_add(im->rgba_size,bytes,&im->rgba_size)
                 || im->rgba_size>UINT32_MAX) return RL_ERR_OVERFLOW;
         }
     } else {
         size_t pixels;
-        if (!rl_mul(im->width,im->height,&pixels) || !rl_mul(pixels,4,&im->rgba_size))
+        if (!visuald_size_mul(im->width,im->height,&pixels) || !visuald_size_mul(pixels,4,&im->rgba_size))
             return RL_ERR_OVERFLOW;
     }
     uint32_t packed,len;
-    if (!rl_read_u32_le(&r,&packed) || !rl_read_u32_le(&r,&len)) return RL_ERR_TRUNCATED;
+    if (!visuald_read_u32_le(&r,&packed) || !visuald_read_u32_le(&r,&len)) return RL_ERR_TRUNCATED;
     if (packed<8 || !len) return RL_ERR_BAD_FORMAT;
-    if (!rl_has(&r,packed-8)) return RL_ERR_TRUNCATED;
+    if (!visuald_has(&r,packed-8)) return RL_ERR_TRUNCATED;
     r.size=r.pos+(packed-8u);
     if (im->rgba_size>budget) return RL_ERR_OVERFLOW;
     if (!im->type) {
@@ -151,8 +151,8 @@ static rl_result_t decode(rl_slice_t s,rl_limits_t lim,rl_image_t *im) {
         len=(uint32_t)bgr;
     }
     size_t index_bytes,total;
-    if (!rl_mul(im->region_count,sizeof(g00_block_t),&index_bytes) ||
-        !rl_add(index_bytes,len,&total) || total>budget-im->rgba_size) return RL_ERR_OVERFLOW;
+    if (!visuald_size_mul(im->region_count,sizeof(g00_block_t),&index_bytes) ||
+        !visuald_size_add(index_bytes,len,&total) || total>budget-im->rgba_size) return RL_ERR_OVERFLOW;
     g00_block_t *blocks=im->alloc.alloc(im->alloc.user,total);
     if (!blocks) return RL_ERR_OUT_OF_MEMORY;
     uint8_t *buf=(uint8_t *)blocks+index_bytes;
@@ -162,7 +162,7 @@ static rl_result_t decode(rl_slice_t s,rl_limits_t lim,rl_image_t *im) {
         if (!im->rgba) err=RL_ERR_OUT_OF_MEMORY;
         else {
             memset(im->rgba,0,im->rgba_size);
-            rl_reader_t raw={buf,len,0};
+            visuald_reader raw={buf,len,0};
             err=render(im,raw,blocks);
         }
     }

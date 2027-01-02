@@ -130,8 +130,9 @@ jobs:
             readelf --version-info "$lib" > evidence/library-versions.txt
             nm -D --defined-only "$lib" | awk '{print $NF}' | sort > evidence/exports.txt
             test "$(wc -l < evidence/exports.txt)" -eq 25
-            test "$(grep -c '^rl_' evidence/exports.txt)" -eq 25
             grep -Fx rl_seen_extract_with_provider evidence/exports.txt
+            sed -nE 's/^VISUALD_API .*[^[:alnum:]_](rl_[[:alnum:]_]+)\(.*/\1/p' include/visuald/reallive.h | sort > evidence/declared.txt
+            diff -u evidence/declared.txt evidence/exports.txt
             readelf -d "$lib" > evidence/library.txt
           elif grep -q libvisuald evidence/dependencies.txt; then exit 1; fi
       - name: Check Windows exports and dependencies
@@ -153,13 +154,26 @@ jobs:
             $symbols | Set-Content evidence/exports.txt
             $rows = @($symbols -match '^\s*\d+\s+[\da-f]+\s+[\da-f]+\s+')
             if ($rows.Count -ne 25 -or @($rows -match '\srl_').Count -ne 25) { throw 'Unexpected exports' }
-            if (!($rows -match '\srl_seen_extract_with_provider\s*$')) { throw 'Missing SEEN provider' }
+            $expected = Select-String -Path include/visuald/reallive.h -Pattern '^VISUALD_API .*\b(rl_\w+)\(' |
+              ForEach-Object { $_.Matches[0].Groups[1].Value }
+            $actual = $rows | ForEach-Object { ($_.Trim() -split '\s+')[3] }
+            if ($actual -cnotcontains 'rl_seen_extract_with_provider') { throw 'Missing SEEN provider' }
+            if (Compare-Object $expected $actual -CaseSensitive) { throw 'Export names differ from the header' }
             & $dump /dependents stage/bin/visuald.dll | Set-Content evidence/library.txt
             if ($LASTEXITCODE) { throw 'DLL inspection failed' }
           }
       - name: Configure installed package consumer
         run: cmake -S examples -B consumer -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="${{ github.workspace }}/stage"
       - run: cmake --build consumer --config Release
+      - name: Check installed and vendored module targets
+        shell: bash
+        run: |
+          cmake -S tests/consumer -B clients -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/stage"
+          cmake --build clients --config Release --parallel
+          ctest --test-dir clients -C Release --output-on-failure --no-tests=error
+          cmake -S tests/consumer -B vendor -DCMAKE_BUILD_TYPE=Release -DVENDOR=ON -DBUILD_SHARED_LIBS=${{ matrix.shared }}
+          cmake --build vendor --config Release --parallel
+          ctest --test-dir vendor -C Release --output-on-failure --no-tests=error
       - name: Check installed CLI without a library path override
         if: runner.os == 'Linux'
         run: |
@@ -216,6 +230,18 @@ jobs:
       - run: cmake -S . -B c-tests -DBUILD_TESTING=ON -DRL_CHECK_CXX=OFF
       - run: cmake --build c-tests --parallel
       - run: ctest --test-dir c-tests --output-on-failure --no-tests=error
+      - name: Check the header-only package without RealLive
+        run: |
+          cmake -S . -B core -DVISUALD_BUILD_REALLIVE=OFF
+          cmake --build core --parallel
+          cmake --install core --prefix "$PWD/core-stage"
+          test -f core-stage/include/visuald/core.h
+          test ! -e core-stage/include/visuald.h
+          test ! -e core-stage/include/visuald/reallive.h
+          test ! -d core-stage/bin
+          cmake -S tests/consumer -B core-client -DEXPECT_REALLIVE=OFF -DCMAKE_PREFIX_PATH="$PWD/core-stage"
+          cmake --build core-client --parallel
+          ctest --test-dir core-client --output-on-failure --no-tests=error
       - name: Record test evidence
         if: always()
         shell: bash

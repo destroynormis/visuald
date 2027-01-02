@@ -1,4 +1,4 @@
-#include "rl_internal.h"
+#include "internal.h"
 
 typedef struct {
     uint16_t ch,bps;
@@ -8,13 +8,13 @@ typedef struct {
 static rl_result_t parse(rl_slice_t s,header *h) {
     if (!s.data && s.size) return RL_ERR_INVALID_ARG;
     if (s.size<44) return RL_ERR_TRUNCATED;
-    rl_reader_t r={s.data,s.size,0};
-    rl_read_u16_le(&r,&h->ch); rl_read_u16_le(&r,&h->bps);
-    rl_read_u32_le(&r,&h->rate); rl_read_u32_le(&r,&h->level);
-    rl_read_u32_le(&r,&h->rle); rl_read_u32_le(&r,&h->blocks);
-    rl_read_u32_le(&r,&h->bytes); rl_read_u32_le(&r,&h->packed);
-    rl_read_u32_le(&r,&h->samples); rl_read_u32_le(&r,&h->step);
-    rl_read_u32_le(&r,&h->last);
+    visuald_reader r={s.data,s.size,0};
+    visuald_read_u16_le(&r,&h->ch); visuald_read_u16_le(&r,&h->bps);
+    visuald_read_u32_le(&r,&h->rate); visuald_read_u32_le(&r,&h->level);
+    visuald_read_u32_le(&r,&h->rle); visuald_read_u32_le(&r,&h->blocks);
+    visuald_read_u32_le(&r,&h->bytes); visuald_read_u32_le(&r,&h->packed);
+    visuald_read_u32_le(&r,&h->samples); visuald_read_u32_le(&r,&h->step);
+    visuald_read_u32_le(&r,&h->last);
     if ((h->ch!=1 && h->ch!=2) || !h->rate || !h->bytes) return RL_ERR_BAD_FORMAT;
     if (h->bps!=8 && h->bps!=16) return RL_ERR_UNSUPPORTED;
     if (h->level==UINT32_MAX) {
@@ -30,7 +30,7 @@ static rl_result_t parse(rl_slice_t s,header *h) {
         size_t prev=44+(size_t)h->blocks*4;
         for (size_t i=0;i<h->blocks;++i) {
             uint32_t off;
-            if (!rl_read_u32_le(&r,&off) || off<prev || off>=h->packed) return RL_ERR_BAD_FORMAT;
+            if (!visuald_read_u32_le(&r,&off) || off<prev || off>=h->packed) return RL_ERR_BAD_FORMAT;
             prev=(size_t)off+1;
         }
     }
@@ -46,11 +46,11 @@ rl_result_t rl_nwa_probe(rl_slice_t s,uint16_t *ch,uint32_t *rate,uint32_t *fram
     *ch=h.ch; *rate=h.rate; *frames=h.samples/h.ch;
     return RL_OK;
 }
-typedef struct { rl_reader_t r; unsigned bits,left; } stream;
+typedef struct { visuald_reader r; unsigned bits,left; } stream;
 static bool take(stream *st,unsigned width,unsigned *v) {
     if (st->left<width) {
         uint8_t byte;
-        if (!rl_read_u8(&st->r,&byte)) return false;
+        if (!visuald_read_u8(&st->r,&byte)) return false;
         st->bits|=(unsigned)byte<<st->left;
         st->left+=8;
     }
@@ -63,19 +63,19 @@ static int16_t pcm(unsigned v,unsigned bps) {
     unsigned word=bps==8 ? (v&255u)<<8 : v&65535u;
     return (int16_t)((int32_t)(word^32768u)-32768);
 }
-static bool seed(rl_reader_t *r,unsigned bps,unsigned *v) {
+static bool seed(visuald_reader *r,unsigned bps,unsigned *v) {
     if (bps==8) {
         uint8_t b;
-        if (!rl_read_u8(r,&b)) return false;
+        if (!visuald_read_u8(r,&b)) return false;
         *v=b;
     } else {
         uint16_t w;
-        if (!rl_read_u16_le(r,&w)) return false;
+        if (!visuald_read_u16_le(r,&w)) return false;
         *v=w;
     }
     return true;
 }
-static rl_result_t block(rl_reader_t r,const header *h,int16_t *dest,size_t count) {
+static rl_result_t block(visuald_reader r,const header *h,int16_t *dest,size_t count) {
     unsigned state[2]={0},run=0;
     for (size_t c=0;c<h->ch;++c) if (!seed(&r,h->bps,&state[c])) return RL_ERR_TRUNCATED;
     stream st={r,0,0};
@@ -124,12 +124,12 @@ rl_result_t rl_nwa_decode(rl_slice_t s,const rl_limits_t *limits,const rl_alloc_
     rl_result_t e=parse(s,&h);
     if (e!=RL_OK) return e;
     size_t n,limit=limits?limits->max_alloc_bytes:rl_default_limits().max_alloc_bytes;
-    if (!rl_mul(h.samples,sizeof *a.pcm,&n) || n>limit) return RL_ERR_OVERFLOW;
+    if (!visuald_size_mul(h.samples,sizeof *a.pcm,&n) || n>limit) return RL_ERR_OVERFLOW;
     a.pcm=a.alloc.alloc(a.alloc.user,n);
     if (!a.pcm) return RL_ERR_OUT_OF_MEMORY;
     a.channels=h.ch; a.bits_per_sample=16; a.sample_rate=h.rate;
     a.frame_count=h.samples/h.ch; a.sample_count=h.samples;
-    rl_reader_t r={s.data,s.size,44};
+    visuald_reader r={s.data,s.size,44};
     if (h.level==UINT32_MAX) {
         for (size_t i=0;i<h.samples;++i) {
             unsigned sample=0;
@@ -138,12 +138,12 @@ rl_result_t rl_nwa_decode(rl_slice_t s,const rl_limits_t *limits,const rl_alloc_
         }
     } else {
         uint32_t off=0;
-        rl_read_u32_le(&r,&off);
+        visuald_read_u32_le(&r,&off);
         for (size_t i=0;i<h.blocks;++i) {
             uint32_t end=h.packed;
             bool last=i+1==h.blocks;
-            if (!last) rl_read_u32_le(&r,&end);
-            rl_reader_t part={s.data+off,end-off,0};
+            if (!last) visuald_read_u32_le(&r,&end);
+            visuald_reader part={s.data+off,end-off,0};
             e=block(part,&h,a.pcm+i*h.step,last?h.last:h.step);
             if (e!=RL_OK) {
                 rl_audio_free(&a);

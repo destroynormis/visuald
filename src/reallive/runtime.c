@@ -1,4 +1,4 @@
-#include "rl_internal.h"
+#include "internal.h"
 #include <stdlib.h>
 
 uint32_t rl_abi_version(void) { return RL_ABI_VERSION; }

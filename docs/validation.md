@@ -35,6 +35,26 @@ Repeat with `-DBUILD_SHARED_LIBS=ON` in fresh build and install directories.
 For the [example](../examples/CMakeLists.txt), put the installed DLL directory
 on `PATH` when running on Windows.
 
+## Testing the modules
+
+The [consumer checks](../tests/consumer/CMakeLists.txt) link core, RealLive
+and the original target independently. From the repository root, use the
+installation above or add `-DVENDOR=ON` in a fresh directory to test
+`add_subdirectory` instead.
+
+```sh
+cmake -S tests/consumer -B clients -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/check/stage"
+cmake --build clients --config Release
+ctest --test-dir clients -C Release --output-on-failure
+```
+
+For a core-only installation, configure visuald with
+`-DVISUALD_BUILD_REALLIVE=OFF` in a fresh build directory. Use a separate
+prefix and pass `-DEXPECT_REALLIVE=OFF` to the consumer checks. This also
+checks that the package defines no RealLive targets. Enable
+`-DBUILD_TESTING=ON` to run the [core tests](../tests/test_core.c)
+in the library build. These tests require only C11.
+
 ## Building on Windows
 
 For WinLibs and Ninja, especially when the compiler path contains spaces,

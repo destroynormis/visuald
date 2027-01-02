@@ -1,12 +1,12 @@
-#include "rl_internal.h"
+#include "internal.h"
 
 rl_result_t rl_seen_get_raw(const rl_seen_t *a,uint32_t id,rl_slice_t *out) {
     if (!a || !out || id>=10000 || !a->src.data) return RL_ERR_INVALID_ARG;
-    rl_reader_t r={a->src.data,a->src.size,id*8u};
+    visuald_reader r={a->src.data,a->src.size,id*8u};
     uint32_t off,len;
-    if (!rl_read_u32_le(&r,&off) || !rl_read_u32_le(&r,&len)) return RL_ERR_TRUNCATED;
+    if (!visuald_read_u32_le(&r,&off) || !visuald_read_u32_le(&r,&len)) return RL_ERR_TRUNCATED;
     if (!len && !off) return RL_ERR_NOT_FOUND;
-    if (!len || off<80000 || off>r.size || len>r.size-off) return RL_ERR_BAD_FORMAT;
+    if (!len || off<80000 || !visuald_range_fits(r.size,off,len)) return RL_ERR_BAD_FORMAT;
     out->data=r.data+off; out->size=len;
     return RL_OK;
 }
@@ -52,13 +52,13 @@ rl_result_t rl_seen_extract_with_mask(rl_slice_t s,rl_slice_t mask,
     rl_buffer_t b={0};
     if (!mask.data || mask.size!=RL_SEEN_MASK_SIZE || !valid_args(s,l,alloc,out,&b.alloc))
         return RL_ERR_INVALID_ARG;
-    rl_reader_t r={s.data,s.size,0};
+    visuald_reader r={s.data,s.size,0};
     uint32_t head,ver,off,len,packed;
-    if (!rl_read_u32_le(&r,&head) || !rl_read_u32_le(&r,&ver)) return RL_ERR_TRUNCATED;
+    if (!visuald_read_u32_le(&r,&head) || !visuald_read_u32_le(&r,&ver)) return RL_ERR_TRUNCATED;
     if (head!=464) return RL_ERR_BAD_FORMAT;
     if (ver!=10002) return RL_ERR_UNSUPPORTED;
     r.pos=32;
-    if (!rl_read_u32_le(&r,&off) || !rl_read_u32_le(&r,&len) || !rl_read_u32_le(&r,&packed))
+    if (!visuald_read_u32_le(&r,&off) || !visuald_read_u32_le(&r,&len) || !visuald_read_u32_le(&r,&packed))
         return RL_ERR_TRUNCATED;
     if (off<head || packed<=8 || !len) return RL_ERR_BAD_FORMAT;
     if (off>s.size || packed>s.size-off) return RL_ERR_TRUNCATED;
@@ -70,7 +70,7 @@ rl_result_t rl_seen_extract_with_mask(rl_slice_t s,rl_slice_t mask,
     for (size_t i=8;i<packed;++i) tmp[i-8]=s.data[off+i]^mask.data[i%RL_SEEN_MASK_SIZE];
     b.data=b.alloc.alloc(b.alloc.user,len);
     b.size=len;
-    rl_reader_t input={tmp,payload,0};
+    visuald_reader input={tmp,payload,0};
     rl_result_t e=b.data?rl_unpack(input,b.data,len,1):RL_ERR_OUT_OF_MEMORY;
     b.alloc.free(b.alloc.user,tmp);
     if (e==RL_OK) *out=b;

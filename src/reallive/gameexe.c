@@ -1,4 +1,4 @@
-#include "rl_internal.h"
+#include "internal.h"
 
 static bool space(uint8_t c) { return c == ' ' || c == '\t'; }
 
@@ -47,7 +47,7 @@ rl_result_t rl_gameexe_parse(rl_slice_t s,const rl_alloc_t *a,rl_gameexe_t *out)
     if (memchr(s.data,0,s.size)) return RL_ERR_BAD_FORMAT;
     rl_result_t err = scan(s,NULL,&g.count);
     if (err != RL_OK) return err;
-    if (!rl_mul(g.count,sizeof *g.pairs,&bytes) || bytes > limit-s.size) return RL_ERR_OVERFLOW;
+    if (!visuald_size_mul(g.count,sizeof *g.pairs,&bytes) || bytes > limit-s.size) return RL_ERR_OVERFLOW;
     g.text = g.alloc.alloc(g.alloc.user,s.size);
     if (!g.text) return RL_ERR_OUT_OF_MEMORY;
     g.pairs = g.alloc.alloc(g.alloc.user,bytes);

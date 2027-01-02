@@ -1,4 +1,5 @@
-#include "rl_internal.h"
+#include <visuald/reallive.h>
+#include <string.h>
 #include "test.h"
 static int ordered_entries(void) {
     /* Signature-only synthetic payloads; the repeated ID has different bytes. */

@@ -1,4 +1,5 @@
-#include "rl_internal.h"
+#include <visuald/reallive.h>
+#include <string.h>
 #include "test.h"
 
 static int compressed_mono8(void) {

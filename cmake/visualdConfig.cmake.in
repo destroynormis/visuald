@@ -1,0 +1,9 @@
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/visualdTargets.cmake")
+set(visuald_core_FOUND TRUE)
+set(visuald_reallive_FOUND @VISUALD_BUILD_REALLIVE@)
+if(visuald_reallive_FOUND AND NOT TARGET visuald::visuald)
+  add_library(visuald::visuald ALIAS visuald::reallive)
+endif()
+check_required_components(visuald)

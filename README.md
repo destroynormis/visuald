@@ -19,18 +19,29 @@ cmake --install build --config Release --prefix ./build/stage
 The default library is static. Add `-DBUILD_SHARED_LIBS=ON` for a shared
 library. For WinLibs on Windows, see the [build script](docs/validation.md#building-on-windows).
 
+For just the [checked size and byte reading helpers](docs/api.md#core),
+configure a fresh build with `-DVISUALD_BUILD_REALLIVE=OFF` and install
+to a separate prefix. This installs the header-only core without the
+RealLive library, its headers or `rltool`.
+
 ## Link an application
 
-Include [`<visuald.h>`](include/visuald.h) and set `CMAKE_PREFIX_PATH` to
-the absolute path of `build/stage` when configuring your application.
+Set `CMAKE_PREFIX_PATH` to the absolute path of `build/stage` when
+configuring your application. For RealLive, include
+[`<visuald/reallive.h>`](include/visuald/reallive.h) and link the library.
 
 ```cmake
-find_package(visuald 0.1 CONFIG REQUIRED)
-target_link_libraries(my_app PRIVATE visuald::visuald)
+find_package(visuald 0.1 CONFIG REQUIRED COMPONENTS reallive)
+target_link_libraries(my_app PRIVATE visuald::reallive)
 ```
 
-If you vendor the source, replace `find_package` with
-`add_subdirectory(visuald)`. The [example](examples/read_caption.c)
+For core alone, use the `core` component, `visuald::core` and
+[`<visuald/core.h>`](include/visuald/core.h). If you vendor the source,
+replace `find_package` with `add_subdirectory(visuald)`. Both targets
+work in either setup.
+
+The original `<visuald.h>` and `visuald::visuald` still select RealLive.
+The [example](examples/read_caption.c)
 reads `#CAPTION` from an in-memory configuration and prints `"Sample"`.
 
 For SEEN, [pass a file path or a callback](docs/api.md#decoding-seen-entries)

@@ -1,15 +1,15 @@
-#include "rl_internal.h"
+#include "internal.h"
 size_t rl_ovk_count(const rl_ovk_t *a) { return a?a->count:0; }
 void rl_ovk_free(rl_ovk_t *a) { if (a) memset(a,0,sizeof *a); }
 rl_result_t rl_ovk_entry(const rl_ovk_t *a,size_t i,uint32_t *id,rl_slice_t *out) {
     if (!a || !out || !id || !a->src.data) return RL_ERR_INVALID_ARG;
     if (i>=a->count) return RL_ERR_NOT_FOUND;
     if (a->src.size<4 || a->count>(a->src.size-4)/16) return RL_ERR_BAD_FORMAT;
-    rl_reader_t r={a->src.data,a->src.size,4+i*16};
+    visuald_reader r={a->src.data,a->src.size,4+i*16};
     uint32_t len,off,key;
-    if (!rl_read_u32_le(&r,&len) || !rl_read_u32_le(&r,&off) || !rl_read_u32_le(&r,&key))
+    if (!visuald_read_u32_le(&r,&len) || !visuald_read_u32_le(&r,&off) || !visuald_read_u32_le(&r,&key))
         return RL_ERR_TRUNCATED;
-    if (off<4+a->count*16 || off>r.size || len>r.size-off || len<4 ||
+    if (off<4+a->count*16 || !visuald_range_fits(r.size,off,len) || len<4 ||
         memcmp(r.data+off,"OggS",4)) return RL_ERR_BAD_FORMAT;
     *id=key; out->data=r.data+off; out->size=len;
     return RL_OK;
@@ -17,9 +17,9 @@ rl_result_t rl_ovk_entry(const rl_ovk_t *a,size_t i,uint32_t *id,rl_slice_t *out
 rl_result_t rl_ovk_open(rl_slice_t s,const rl_alloc_t *alloc,rl_ovk_t *out) {
     rl_alloc_t checked;
     if (!out || !rl_allocator(alloc,&checked) || (!s.data && s.size)) return RL_ERR_INVALID_ARG;
-    rl_reader_t r={s.data,s.size,0};
+    visuald_reader r={s.data,s.size,0};
     uint32_t count;
-    if (!rl_read_u32_le(&r,&count)) return RL_ERR_TRUNCATED;
+    if (!visuald_read_u32_le(&r,&count)) return RL_ERR_TRUNCATED;
     if (!count || count>(s.size-4)/16) return RL_ERR_BAD_FORMAT;
     rl_ovk_t a={s,count};
     for (size_t i=0;i<count;++i) {

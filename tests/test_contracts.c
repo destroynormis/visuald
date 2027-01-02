@@ -1,4 +1,5 @@
-#include "rl_internal.h"
+#include <visuald/reallive.h>
+#include <string.h>
 #include "test.h"
 #include <stdlib.h>
 
@@ -28,6 +29,7 @@ static rl_result_t supply(void *ctx,uint8_t *dst,size_t capacity,size_t *count) 
     return RL_OK;
 }
 int main(void) {
+    CHECK(rl_abi_version() == 1);
     rl_gameexe_t cfg={0};
     rl_image_t image={0};
     rl_audio_t audio={0};
