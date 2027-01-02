@@ -11,8 +11,8 @@ extern "C" {
 
 /* Internal callback for rl_seen_extract_with_file. Its context points to
  * the wrapper's path parameter, not to the path string itself. */
-static inline rl_result_t rl_seen_stdio_read(void *user, uint8_t *dst,
-                                             size_t capacity, size_t *count) {
+static inline rl_result_t rl_seen_stdio_read(void *user, uint8_t *dst, size_t capacity,
+                                             size_t *count) {
     if (!user || !dst || !count) return RL_ERR_INVALID_ARG;
     const char *path = *(const char *const *)user;
     if (!path || !*path) return RL_ERR_SOURCE_MISSING;
@@ -44,9 +44,11 @@ static inline rl_result_t rl_seen_stdio_read(void *user, uint8_t *dst,
 
 /* Read only the caller-selected binary file. Close it before decoding. */
 static inline rl_result_t rl_seen_extract_with_file(rl_slice_t raw_entry, const char *path,
-    const rl_limits_t *limits, const rl_alloc_t *alloc, rl_buffer_t *out_decoded) {
-    return rl_seen_extract_with_provider(raw_entry, rl_seen_stdio_read, &path,
-                                         limits, alloc, out_decoded);
+                                                    const rl_limits_t *limits,
+                                                    const rl_alloc_t *alloc,
+                                                    rl_buffer_t *out_decoded) {
+    return rl_seen_extract_with_provider(raw_entry, rl_seen_stdio_read, &path, limits, alloc,
+                                         out_decoded);
 }
 
 #ifdef __cplusplus

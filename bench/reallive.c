@@ -8,8 +8,14 @@
 enum { side = 1024, pixels = side * side, max_rows = 4096, frames = 24 };
 
 /* Keep metadata outside the allocation so malloc's alignment is preserved. */
-typedef struct { void *ptr; size_t bytes; } block;
-typedef struct { size_t calls, live, peak; block blocks[16]; } meter;
+typedef struct {
+    void *ptr;
+    size_t bytes;
+} block;
+typedef struct {
+    size_t calls, live, peak;
+    block blocks[16];
+} meter;
 
 static block *slot(meter *m, void *ptr) {
     for (size_t i = 0; i < sizeof m->blocks / sizeof m->blocks[0]; ++i) {
@@ -31,7 +37,10 @@ static void release(void *ctx, void *ptr) {
 
 static void *resize(void *ctx, void *ptr, size_t n) {
     meter *m = ctx;
-    if (!n) { release(ctx, ptr); return NULL; }
+    if (!n) {
+        release(ctx, ptr);
+        return NULL;
+    }
     block *b = slot(m, ptr);
     if (!b) return NULL;
     void *p = realloc(ptr, n);
@@ -60,7 +69,8 @@ static rl_slice_t image(unsigned type) {
     put32(bytes + 1, side | (side << 16));
     for (size_t i = 0; i < units; ++i) {
         if (i % 8 == 0) bytes[pos++] = 255;
-        if (type) bytes[pos++] = i < sizeof palette ? palette[i] : 0;
+        if (type)
+            bytes[pos++] = i < sizeof palette ? palette[i] : 0;
         else {
             memcpy(bytes + pos, palette + 2, 3);
             pos += 3;
@@ -84,7 +94,8 @@ static int decode(unsigned type, unsigned rep) {
     if (type == 2) {
         put32(sound + 20, pixels * 2);
         for (size_t i = 0; i < pixels; ++i) sound[44 + 2 * i] = (uint8_t)i;
-    } else s = image(type);
+    } else
+        s = image(type);
 
     meter m = {0};
     rl_alloc_t alloc = {allocate, resize, release, &m};
@@ -127,8 +138,9 @@ static int decode(unsigned type, unsigned rep) {
     if (!seconds) return 0;
     static const char *const names[] = {"g00-0", "g00-1", "nwa"};
     double mib = frames * pixels * (type == 2 ? 2.0 : 4.0) / 1048576;
-    if (rep) printf("%s,%u,%d,%.6f,%.2f,%zu,%zu,%08" PRIx32 "\n",
-                    names[type], rep, frames, seconds, mib / seconds, m.calls, m.peak, hash);
+    if (rep)
+        printf("%s,%u,%d,%.6f,%.2f,%zu,%zu,%08" PRIx32 "\n", names[type], rep, frames, seconds,
+               mib / seconds, m.calls, m.peak, hash);
     return 1;
 }
 
@@ -167,8 +179,10 @@ static int lookup(unsigned rows, unsigned rep) {
             unsigned id = ids[i % 4];
             const uint8_t *line = id == rows ? (const uint8_t *)"#none" : ini.data + 11 * id;
             rl_slice_t key = {line, 5}, value = {0};
-            rl_result_t e = voice ? rl_ovk_find(&ovk, id, &value) : rl_gameexe_find(&cfg, key, &value);
-            if (id == rows) ok = e == RL_ERR_NOT_FOUND;
+            rl_result_t e =
+                voice ? rl_ovk_find(&ovk, id, &value) : rl_gameexe_find(&cfg, key, &value);
+            if (id == rows)
+                ok = e == RL_ERR_NOT_FOUND;
             else {
                 ok = e == RL_OK && value.data && value.size == (voice ? 8u : 4u) &&
                      !memcmp(value.data + value.size - 4, line + 6, 4);
@@ -178,9 +192,9 @@ static int lookup(unsigned rows, unsigned rep) {
         }
         double seconds = elapsed(start);
         if (!seconds || m.live != initial) ok = 0;
-        if (ok && rep) printf("%s-%u,%u,%u,%.6f,-,%zu,%zu,%08" PRIx32 "\n",
-                              voice ? "ovk" : "gameexe", rows, rep, queries, seconds,
-                              m.calls, m.peak - initial, hash);
+        if (ok && rep)
+            printf("%s-%u,%u,%u,%.6f,-,%zu,%zu,%08" PRIx32 "\n", voice ? "ovk" : "gameexe", rows,
+                   rep, queries, seconds, m.calls, m.peak - initial, hash);
     }
     rl_ovk_free(&ovk);
     rl_gameexe_free(&cfg);
@@ -190,8 +204,8 @@ static int lookup(unsigned rows, unsigned rep) {
 int main(void) {
     puts("case,rep,operations,seconds,output_MiB_s,alloc_calls,peak_bytes,checksum");
     for (unsigned rep = 0; rep <= 7; ++rep) {
-        if (!decode(0, rep) || !decode(1, rep) || !decode(2, rep) ||
-            !lookup(16, rep) || !lookup(256, rep) || !lookup(max_rows, rep)) {
+        if (!decode(0, rep) || !decode(1, rep) || !decode(2, rep) || !lookup(16, rep) ||
+            !lookup(256, rep) || !lookup(max_rows, rep)) {
             fputs("Benchmark validation or timing failed\n", stderr);
             return 1;
         }

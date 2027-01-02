@@ -3,12 +3,9 @@
 #include "test.h"
 static int ordered_entries(void) {
     /* Signature-only synthetic payloads; the repeated ID has different bytes. */
-    uint8_t p[68] = {
-        3, 0, 0, 0,
-        5, 0, 0, 0, 52, 0, 0, 0, 47, 0, 0, 0, 0, 0, 0, 0,
-        6, 0, 0, 0, 57, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0,
-        5, 0, 0, 0, 63, 0, 0, 0, 47, 0, 0, 0, 0, 0, 0, 0
-    };
+    uint8_t p[68] = {3, 0, 0, 0, 5,  0, 0,  0, 52, 0, 0, 0, 47, 0, 0, 0, 0, 0,
+                     0, 0, 6, 0, 0,  0, 57, 0, 0,  0, 9, 0, 0,  0, 0, 0, 0, 0,
+                     5, 0, 0, 0, 63, 0, 0,  0, 47, 0, 0, 0, 0,  0, 0, 0};
     memcpy(p + 52, "OggS\x11", 5);
     memcpy(p + 57, "OggS\x22\x33", 6);
     memcpy(p + 63, "OggS\x44", 5);
@@ -37,18 +34,18 @@ static int ordered_entries(void) {
 
 int main(void) {
     CHECK(ordered_entries() == 0);
-    uint8_t p[24]={1,0,0,0,4,0,0,0,20,0,0,0,47};
-    memcpy(p+20,"OggS",4);
-    rl_slice_t s={p,sizeof p},entry;
-    rl_ovk_t a={0};
-    CHECK(rl_ovk_open(s,NULL,&a)==RL_OK);
-    CHECK(rl_ovk_find(&a,47,&entry)==RL_OK && entry.data==p+20);
-    CHECK(rl_ovk_find(&a,48,&entry)==RL_ERR_NOT_FOUND);
+    uint8_t p[24] = {1, 0, 0, 0, 4, 0, 0, 0, 20, 0, 0, 0, 47};
+    memcpy(p + 20, "OggS", 4);
+    rl_slice_t s = {p, sizeof p}, entry;
+    rl_ovk_t a = {0};
+    CHECK(rl_ovk_open(s, NULL, &a) == RL_OK);
+    CHECK(rl_ovk_find(&a, 47, &entry) == RL_OK && entry.data == p + 20);
+    CHECK(rl_ovk_find(&a, 48, &entry) == RL_ERR_NOT_FOUND);
     rl_ovk_free(&a);
-    for (s.size=0;s.size<sizeof p;++s.size) CHECK(rl_ovk_open(s,NULL,&a)!=RL_OK);
-    p[20]=0;
-    CHECK(rl_ovk_open(s,NULL,&a)==RL_ERR_BAD_FORMAT);
-    memset(p,255,4);
-    CHECK(rl_ovk_open(s,NULL,&a)==RL_ERR_BAD_FORMAT);
+    for (s.size = 0; s.size < sizeof p; ++s.size) CHECK(rl_ovk_open(s, NULL, &a) != RL_OK);
+    p[20] = 0;
+    CHECK(rl_ovk_open(s, NULL, &a) == RL_ERR_BAD_FORMAT);
+    memset(p, 255, 4);
+    CHECK(rl_ovk_open(s, NULL, &a) == RL_ERR_BAD_FORMAT);
     return 0;
 }
