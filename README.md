@@ -7,7 +7,7 @@ and OVK archives. The optional `rltool` command works with files.
 visuald does not execute scenarios, encode resources or support other engines.
 SEEN entry decoding requires authorized data supplied by the caller.
 
-[API](docs/api.md) · [Specification](SPEC.md) · [File formats](docs/formats.md) · [Compatibility and tests](docs/validation.md)
+[API](docs/api.md) · [Specification](SPEC.md) · [File formats](docs/formats.md) · [Compatibility and tests](docs/validation.md) · [Changelog](CHANGELOG.md)
 
 ## Build and install
 
@@ -32,7 +32,7 @@ configuring your application. Include
 [`<visuald/reallive.h>`](include/visuald/reallive.h) and link your target:
 
 ```cmake
-find_package(visuald 0.1 CONFIG REQUIRED COMPONENTS reallive)
+find_package(visuald 0.2 CONFIG REQUIRED COMPONENTS reallive)
 target_link_libraries(my_app PRIVATE visuald::reallive)
 ```
 

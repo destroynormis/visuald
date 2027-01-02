@@ -1,4 +1,4 @@
-# visuald 0.1.1 specification
+# visuald 0.2.0 specification
 
 ## Scope and build layout
 
