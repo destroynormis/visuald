@@ -7,8 +7,9 @@ These notes describe the layouts accepted by visuald. See the
 ## Gameexe.ini
 
 The parser skips a leading UTF-8 BOM (`EF BB BF`) and splits lines at CR,
-LF or CRLF. It ignores lines whose first nonblank byte is not `#`.
-A directive needs an `=` and at least one key byte after `#`.
+LF or CRLF. It ignores lines whose first byte after any spaces and tabs
+is not `#`. A directive needs an `=` and at least one key byte after
+`#` once trailing spaces and tabs are removed.
 
 The first `=` separates key and value. Spaces and tabs are trimmed at both
 ends. Quotes, further equals signs and the leading `#` survive. Values may
@@ -39,9 +40,10 @@ bit reads a u16 word `d` and copies `(d & 15) + minimum` units from
 Overlapping copies are allowed. Expansion stops at the requested size.
 
 Type 2 offsets start at the beginning of the expanded data. Positive-length
-blocks follow the table in order without overlap. Zero length leaves a
-transparent region. A negative length refers to an earlier block. Its offset
-and absolute length must match exactly (`RL_ERR_BAD_FORMAT` otherwise).
+blocks follow the table in order without overlap; gaps are allowed.
+Zero length leaves a transparent region; its offset is ignored. A negative length refers to an
+earlier positive-length block. Its offset and absolute length must match
+exactly (`RL_ERR_BAD_FORMAT` otherwise).
 Different bounds or origins return `RL_ERR_UNSUPPORTED`.
 
 A block starts with subtype 1 (u8) and has a u16 tile count at offset 2.
@@ -62,15 +64,19 @@ both u16. The remaining fields are 32 bits each.
 | 32, 36, 40 | Samples per block, samples in the final block, reserved |
 
 Rate and PCM byte count must be positive. Samples count all channels and
-must form whole frames. Level −1 stores raw PCM at byte 44. Its sample
-count is derived from the PCM byte count. Signed 8-bit values are scaled
+must form whole frames. Level -1 (`0xffffffff`) stores raw PCM at byte 44.
+Its sample count is derived from the PCM byte count. Signed 8-bit values are scaled
 by 256 for 16-bit output.
 
-Levels 0–5 accept RLE flags 0 and 1. Absolute u32 block offsets start at
-byte 44 and increase strictly from beyond the table to below the packed
-size. Each block starts with one signed sample per channel, then prediction
-codes read low bit first. The final block contains at least one frame and
-cannot exceed a full block. Block totals must match the sample count.
+Levels 0-5 accept RLE flags 0 and 1. The absolute u32 block offsets
+start at byte 44. The first offset must be at or beyond the end of the
+offset table; later offsets must increase strictly. All must be below
+the packed size, which must fit the input. Each block starts with one
+signed predictor seed per channel, followed by prediction codes read low
+bit first. The seeds initialize the predictor and are not separate PCM
+samples. The final block contains at least one frame and cannot exceed
+a full block. Block totals must match the sample count. The reserved
+field is ignored.
 
 ## Seen.txt
 

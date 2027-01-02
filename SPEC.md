@@ -1,17 +1,21 @@
 # visuald 0.1.1 specification
 
-## Modules
+## Scope and build layout
 
-[Core](include/visuald/core.h) provides checked size arithmetic, byte ranges
-and little-endian reads. It has no compiled library or RealLive dependency.
-Its [inline functions](docs/api.md#core) leave the cursor and outputs unchanged
-on failure.
+visuald reads the RealLive layouts described in the [format reference](docs/formats.md).
+It does not interpret scenario bytecode or encode resources.
 
-[RealLive](include/visuald/reallive.h) declares 25 functions with C linkage.
-Static and shared builds expose the same API. ABI version 1 keeps existing
-signatures, type layouts and result values. Check for the SEEN extraction
-symbol you use at link time. Older ABI 1 libraries may lack
+The [RealLive library](include/visuald/reallive.h) declares 25 functions
+with C linkage. Static and shared builds expose the same API. ABI version 1
+keeps existing signatures, type layouts and result values. Check for the
+SEEN extraction symbol you use at link time. Older ABI 1 libraries may lack
 `rl_seen_extract_with_mask` or `rl_seen_extract_with_provider`.
+
+The [core header](include/visuald/core.h) provides checked size arithmetic,
+byte ranges and little-endian reads used by the format implementations.
+It has no compiled library or RealLive dependency. Its
+[inline functions](docs/api.md#core) leave the cursor and outputs unchanged
+on failure.
 
 The build-time dependencies are:
 
@@ -26,9 +30,9 @@ are not services of the core. Public result layouts belong to the RealLive
 ABI. Applications may read documented image and audio fields directly;
 use the count, entry and find functions to inspect tables.
 
-The legacy `VISUALD_SHARED`, `VISUALD_BUILDING` and `VISUALD_API` macros
-control only RealLive's visibility. A separately compiled module must
-use distinct symbols and export definitions; core exports no symbols.
+The `VISUALD_SHARED`, `VISUALD_BUILDING` and `VISUALD_API` macros control
+the RealLive library's visibility; the inline helpers export no symbols.
+The `visuald::visuald` target remains an alias of `visuald::reallive`.
 
 ## Calls and lifetimes
 
@@ -40,10 +44,12 @@ An `rl_slice_t` borrows `size` readable bytes. A null pointer requires a
 zero length. No terminator is required. Keep input immutable until the
 call returns, or until the last use of any view into that input.
 
-Initialize output objects to zero. A failed parse or decode leaves the
-output unchanged. An owning result has one owner. Release it before reuse
-with the [matching function](docs/api.md). Cleanup accepts `NULL` and
-zeroed objects and clears the object after release.
+Initialize output objects to zero. Parse, probe, decode, archive open and
+lookup operations leave outputs unchanged on failure. An owning result
+has one owner. Release it before reuse with the
+[matching function](docs/api.md). Cleanup accepts `NULL` and zeroed
+objects and clears the object after release. Archive views borrow the
+input and release no allocations.
 
 ## SEEN sources
 
@@ -63,6 +69,7 @@ Passing `NULL` for limits selects the defaults. An explicit `rl_limits_t`
 requires `struct_size >= sizeof(rl_limits_t)`. Zero limits are literal.
 The default G00 width and height limit is 16,384 pixels each.
 The default allocation budget is 256 MiB per call, excluding caller input.
+It counts live requested bytes, not process memory or allocator overhead.
 Arithmetic overflow or a request above the budget returns `RL_ERR_OVERFLOW`.
 
 | Operation | Bytes charged |
@@ -79,8 +86,9 @@ the budget or that the payload is valid.
 
 ## rltool
 
-Each input must fit in memory and be smaller than 1 GiB (1,073,741,824
-bytes). `info` uses heuristics. `verify` takes `g00`, `nwa` or `ovk` and one
+Each primary input must fit in memory and be smaller than 1 GiB
+(1,073,741,824 bytes). The SEEN mask file is read separately, up to 257 bytes.
+`info` uses heuristics. `verify` takes `g00`, `nwa` or `ovk` and one
 or more files. It decodes images or audio, or validates the OVK directory
 and signatures. Each line ends with the zero-based file index. Processing
 continues after errors and any failure gives a nonzero exit status.

@@ -1,6 +1,7 @@
 # C API
 
-Both modules support C11 and C++17. See the [CMake targets](../README.md#link-an-application).
+The RealLive library is written in C11. The public headers also support
+C++17. See the [CMake targets](../README.md#link-an-application).
 
 ## Core
 
@@ -34,18 +35,63 @@ Compare `rl_abi_version()` with `RL_ABI_VERSION` (1). See the
 
 ## Reading data
 
-| Input | Operations | Result |
-| --- | --- | --- |
-| Gameexe.ini | `rl_gameexe_parse` copies the text. `rl_gameexe_count` counts directives. `rl_gameexe_entry` returns a key and value by index. | `rl_gameexe_find` returns the first exact match, including `#` in the key. All slices expire at `rl_gameexe_free`. |
-| G00 | `rl_g00_probe` reads type, width and height. `rl_g00_decode` returns straight RGBA8. | `rl_image_free` releases pixels and region descriptors together. |
-| NWA | `rl_nwa_probe` reports channels, sample rate and frames. `rl_nwa_decode` returns interleaved signed 16-bit PCM. | `sample_count = frame_count * channels`. Release with `rl_audio_free`. |
-| SEEN | `rl_seen_open` borrows the archive. `rl_seen_get_raw` borrows an entry by ID (0–9999). Neither requires a mask. | Keep the archive alive while using either view. No destructor is needed. |
-| OVK | `rl_ovk_open` borrows the archive. `rl_ovk_count` counts entries. `rl_ovk_entry` returns an ID and slice by index. | `rl_ovk_find` returns the first matching ID's slice in directory order. `rl_ovk_free` clears the view. Slices borrow the archive. |
+In the calls below, `src` is an `rl_slice_t` borrowing the complete input.
+All output pointers are required. Initialize result objects to zero;
+read outputs only after `RL_OK`. On failure the outputs are unchanged.
 
-G00 types 0 and 1 use contiguous rows of `image.width * 4` bytes. For
-type 2, read each region at `image.rgba + region.pixel_offset` with a
-stride of `region.width * 4` bytes. Even duplicate regions occupy separate
-pixel spans within the image.
+### Gameexe.ini
+
+- `rl_gameexe_parse(src, alloc, out)` creates an owning `rl_gameexe_t`
+  with a copy of the input text (after a leading UTF-8 BOM, if present).
+- `rl_gameexe_count(gx)` counts directives. Use
+  `rl_gameexe_entry(gx, index, out_key, out_val)` for a zero-based index
+  in file order.
+- `rl_gameexe_find(gx, key, out_val)` returns the first exact byte match,
+  including the leading `#`. An empty or missing key returns
+  `RL_ERR_NOT_FOUND`.
+- `rl_gameexe_free(gx)` releases the text and pair array. The key and
+  value slices borrow that text and expire when it is released.
+
+### G00
+
+`rl_g00_probe(src, out_type, out_w, out_h)` reads the first five bytes;
+it checks the type and dimensions, not the packed data.
+`rl_g00_decode(src, limits, alloc, out)` produces an owning `rl_image_t`
+with straight RGBA8 pixels. Release pixels and region descriptors together
+with `rl_image_free(img)`.
+
+Types 0 and 1 use contiguous rows of `image.width * 4` bytes and have
+no region descriptors. For type 2, width and height describe the canvas,
+not a composited image. Read each region at
+`image.rgba + region.pixel_offset` with a stride of `region.width * 4`
+bytes. Even duplicate regions occupy separate pixel spans. `rgba_size`
+is the total number of pixel bytes.
+
+### NWA
+
+`rl_nwa_probe(src, out_ch, out_rate, out_frames)` checks the header and
+compressed block directory when present, not the prediction codes.
+
+`rl_nwa_decode(src, limits, alloc, out)` returns an owning `rl_audio_t`
+with interleaved signed 16-bit PCM and `bits_per_sample = 16`.
+The frame count is samples per channel; `sample_count = frame_count * channels`
+counts all PCM samples. Release with `rl_audio_free(audio)`.
+
+### SEEN and OVK
+
+- `rl_seen_open(src, out)` validates the directory and returns a borrowed
+  `rl_seen_t`. `rl_seen_get_raw(seen, id, out_raw)` returns an entry
+  by ID (0-9999). An empty slot returns `RL_ERR_NOT_FOUND`. Neither call
+  requires a mask. No destructor is needed.
+- `rl_ovk_open(src, alloc, out)` validates the directory and returns a
+  borrowed `rl_ovk_t`. `rl_ovk_count(ovk)` counts entries;
+  `rl_ovk_entry(ovk, index, out_id, out_ogg)` returns an ID and slice
+  by zero-based index. `rl_ovk_find(ovk, id, out_ogg)` returns the first
+  matching ID's slice in directory order. `rl_ovk_free(ovk)` clears the view,
+  not the input.
+
+Both archive views allocate nothing and borrow the original bytes. Keep
+the archive alive and immutable until the last use of any view or slice.
 
 ## Decoding SEEN entries
 
@@ -94,8 +140,9 @@ rl_result_t read_scenario(rl_slice_t archive, uint32_t id,
 ### From an application
 
 Call `rl_seen_extract_with_provider(raw, provider, user, limits, alloc, out)`.
-The `rl_seen_provider_t` callback runs once with `user`, a temporary byte
-buffer, its capacity and a pointer to the byte count. Read until the source
+After argument validation, the `rl_seen_provider_t` callback runs once
+with `user`, a temporary byte buffer of `RL_SEEN_MASK_SIZE + 1` bytes,
+its capacity and a pointer to the byte count. Read until the source
 ends or the buffer fills. Report the actual count, including any extra byte.
 Return `RL_OK` or an error to propagate to the caller.
 
@@ -118,14 +165,14 @@ A slice copies only a pointer and a size, not the bytes. Keep its source
 alive and immutable until the last read.
 
 Pass `NULL` for the default allocator or supply all three callbacks with
-`malloc`-compatible alignment and semantics. Each owner copies the callbacks
-and user pointer. Keep the context alive until release. OVK validates the
-allocator even though it allocates nothing.
+`malloc`, `realloc` and `free` semantics, including alignment. Each owner
+copies the callbacks and user pointer. Keep the context alive until release.
+OVK validates the allocator even though it allocates nothing.
 
 Start with `rl_default_limits()` before overriding individual
 [limits](../SPEC.md#limits). Read result parameters only after `RL_OK` (0).
-`rl_result_str` returns a static string. Count functions return `size_t`
-and yield zero for `NULL`.
+`rl_result_str` returns a static string (`"unknown"` for an unrecognized
+result value). Count functions return `size_t` and yield zero for `NULL`.
 
 | Result | Meaning |
 | --- | --- |
