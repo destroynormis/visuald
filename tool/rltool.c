@@ -171,7 +171,8 @@ static int describe(rl_slice_t s) {
 static int seen(rl_slice_t s, const char *number, const char *path, const char *mask_path) {
     rl_seen_t a = {0};
     rl_slice_t raw;
-    rl_result_t e = rl_seen_open(s, &a);
+    const bool standalone = number && !strcmp(number, "-");
+    rl_result_t e = standalone ? RL_OK : rl_seen_open(s, &a);
     if (!number) {
         if (e != RL_OK) return fail(e);
         for (uint32_t i = 0; i < 10000; ++i)
@@ -179,7 +180,7 @@ static int seen(rl_slice_t s, const char *number, const char *path, const char *
                 printf("%04" PRIu32 " %td %zu\n", i, raw.data - s.data, raw.size);
         return 0;
     }
-    if (!strcmp(number, "-"))
+    if (standalone)
         raw = s;
     else {
         if (e != RL_OK) return fail(e);

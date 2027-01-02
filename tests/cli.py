@@ -84,10 +84,20 @@ class CliTest(unittest.TestCase):
         self.check_cli(*args, code=2, error=b"Usage: rltool seen-dump")
         key = self.root / "synthetic mask"
         self.check_cli(*args, "--mask", key, code=1, error=b"Cannot open SEEN mask file")
+        (self.root / "empty").write_bytes(b"")
+        self.check_cli("seen-dump", "empty", "-", "invalid", "--mask", key,
+                       code=1, error=b"Cannot open SEEN mask file")
+        self.check_cli("seen-dump", "single", "bad-id", "invalid", "--mask", key,
+                       code=1, error=b"truncated")
         for size in (0, 255, 257):
             key.write_bytes(bytes(size))
             self.check_cli(*args, "--mask", key, code=1, error=b"exactly 256 bytes")
         key.write_bytes(mask)
+        self.check_cli("seen-dump", "empty", "-", "invalid", "--mask", key,
+                       code=1, error=b"truncated")
+        self.check_cli("seen-dump", "archive", "bad-id", "invalid", "--mask", key,
+                       code=1, error=b"invalid argument")
+        self.assertFalse((self.root / "invalid").exists())
         self.check_cli("seen-dump", "archive", "0", "out", "--mask", key,
                        code=1, error=b"not found")
         self.assertFalse((self.root / "out").exists())
